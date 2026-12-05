@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>YÇC Futbol</title>
+<link rel="icon" type="image/png" href="simge-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#12301a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="simge-192.png">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  html, body { overscroll-behavior: none; }
+  body { overflow: hidden; font-family: monospace; color: #fff; background: #12301a; }
+  #screen { display: block; touch-action: none; }
+  button { font: bold 15px monospace; padding: 9px 16px; border: 3px solid #10200f; background: #ffd43b; color: #1b1b00; cursor: pointer; touch-action: manipulation; }
+  input { font: 16px monospace; padding: 9px 12px; border: 3px solid #10200f; user-select: text; -webkit-user-select: text; text-align: center; }
+  #menu { position: fixed; inset: 0; overflow: auto; display: flex; flex-direction: column; justify-content: safe center; align-items: center; gap: 14px; padding: 16px; background: rgba(5, 20, 8, .45); }
+  h1 { font-size: clamp(30px, 7vw, 68px); text-align: center; text-shadow: 4px 4px 0 #000; letter-spacing: 3px; }
+  #play { font-size: clamp(28px, 5vw, 46px); padding: 18px 90px; border-width: 5px; box-shadow: 0 7px 0 #8a6d00; }
+  #play:active { transform: translateY(5px); box-shadow: 0 2px 0 #8a6d00; }
+  .group { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  .group button { background: #2b3b4f; color: #fff; }
+  .group button.on { background: #5fd3ff; color: #08222e; }
+  .group button.on[data-team="0"] { background: #2f6fe0; color: #fff; }
+  .group button.on[data-team="1"] { background: #e0343f; color: #fff; }
+  #code { display: none; width: 200px; text-transform: uppercase; letter-spacing: 6px; font-size: 22px; font-weight: bold; }
+  #teams { display: none; }
+  #hint { font-size: 12px; line-height: 1.7; text-align: center; text-shadow: 2px 2px 0 #000; max-width: 560px; }
+  #error { color: #ffb3b3; font-weight: bold; min-height: 18px; text-shadow: 2px 2px 0 #000; }
+  #hud { display: none; }
+  #score { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); display: flex; align-items: stretch; font-size: 20px; font-weight: bold; border: 3px solid #000a; white-space: nowrap; }
+  #score span { padding: 5px 12px; background: #111c; }
+  #score .blue { background: #2f6fe0; }
+  #score .red { background: #e0343f; }
+  #map { position: fixed; left: 8px; top: 8px; width: 160px; height: 104px; border: 2px solid #fff8; background: #1f5a2b; opacity: .9; }
+  #corner { position: fixed; right: 8px; top: 8px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font-size: 13px; }
+  #corner button { font-size: 12px; padding: 5px 9px; }
+  #roomline { display: none; background: #111c; padding: 5px 9px; }
+  #roomline b { color: #5fd3ff; letter-spacing: 2px; }
+  #banner { position: fixed; left: 50%; top: 24%; transform: translate(-50%, -50%); font-size: clamp(26px, 6vw, 64px); font-weight: bold; text-shadow: 4px 4px 0 #000; white-space: nowrap; pointer-events: none; }
+  /* Sağ alttaki düğmeler */
+  #pad { position: fixed; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(2, 92px); gap: 8px; direction: rtl; }
+  #pad button { direction: ltr; width: 92px; height: 74px; border-radius: 18px; font-size: 15px; padding: 4px; opacity: .93; touch-action: none; }
+  #pad button small { display: block; font-size: 10px; opacity: .7; margin-top: 3px; }
+  #pad button.down { filter: brightness(.7); }
+  #bShot { background: #ff5d5d; }
+  #bSlide { background: #ff9f45; }
+  #bSprint { background: #5fd3ff; }
+  #bThrough, #bSwitch { background: #b8f26a; }
+  #stick { display: none; position: fixed; left: 18px; bottom: calc(22px + env(safe-area-inset-bottom)); width: 128px; height: 128px; border-radius: 50%; background: #0005; border: 3px solid #fff7; touch-action: none; align-items: center; justify-content: center; }
+  #stick i { width: 56px; height: 56px; border-radius: 50%; background: #fffa; pointer-events: none; }
+  .touch #stick { display: flex; }
+  .touch #pad button small { display: none; }
+  #rotate { display: none; position: fixed; left: 50%; top: 40%; transform: translateX(-50%); background: #111c; padding: 8px 12px; font-size: 13px; white-space: nowrap; pointer-events: none; animation: gizle 0s 5s forwards; }
+  @media (orientation: portrait) { .touch #rotate { display: block; } }
+  @keyframes gizle { to { visibility: hidden; } }
+  #end { display: none; position: fixed; inset: 0; background: #000b; flex-direction: column; align-items: center; justify-content: center; gap: 16px; font-size: 26px; font-weight: bold; text-align: center; }
+  @media (max-width: 700px), (max-height: 500px) {
+    #map { width: 100px; height: 65px; top: 46px; }
+    #score { font-size: 14px; top: 6px; }
+    #score span { padding: 4px 8px; }
+    #pad { grid-template-columns: repeat(2, 70px); gap: 6px; }
+    #pad button { width: 70px; height: 56px; font-size: 12px; }
+    #corner { top: 46px; }
+    #play { padding: 12px 60px; }
+    #menu { gap: 9px; }
+    #hint { display: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="screen"></canvas>
+
+<div id="menu">
+  <h1>YÇC FUTBOL<br>5 v 5</h1>
+  <button id="play">OYNA</button>
+  <input id="name" maxlength="12" placeholder="Adın">
+  <div class="group" id="modes">
+    <button data-mode="solo">Botlarla</button>
+    <button data-mode="yeni">Oda Kur</button>
+    <button data-mode="katil">Odaya Katıl</button>
+  </div>
+  <input id="code" maxlength="4" placeholder="ODA KODU" autocomplete="off" autocapitalize="characters">
+  <div class="group" id="teams">
+    <button data-team="0">Mavi takım</button>
+    <button data-team="1">Kırmızı takım</button>
+  </div>
+  <div id="error"></div>
+  <div id="hint">
+    WASD / ok tuşları: koş · Shift: sprint<br>
+    Top sendeyken — Boşluk: şut · E: pas ver (yerden) · Q: ara pas (havadan)<br>
+    Basılı tut, bırakınca vurur: uzun bas = uzağa. Şutta çubuk kırmızıya girerse top dışarı!<br>
+    Top sende değilken — Boşluk: kay · E: pas iste · Q: oyuncu değiştir
+  </div>
+</div>
+
+<div id="hud">
+  <canvas id="map" width="160" height="104"></canvas>
+  <div id="score"><span class="blue">MAVİ <b id="s0">0</b></span><span id="clock">4:00</span><span class="red"><b id="s1">0</b> KIRMIZI</span></div>
+  <div id="corner">
+    <div id="roomline">Oda: <b id="room"></b> <button id="invite">Davet et</button></div>
+    <button id="sound">Ses: Açık</button>
+    <button id="quit">Menü</button>
+  </div>
+  <div id="banner"></div>
+  <div id="rotate">Telefonu yan çevirirsen daha rahat oynarsın ↻</div>
+  <div id="stick"><i></i></div>
+  <div id="pad">
+    <button id="bShot">Şut<small>Boşluk</small></button>
+    <button id="bSlide">Kay<small>Boşluk</small></button>
+    <button id="bSprint">Sprint<small>Shift</small></button>
+    <button id="bPass">Pas Ver<small>E</small></button>
+    <button id="bThrough">Ara Pas<small>Q</small></button>
+    <button id="bCall">Pas İste<small>E</small></button>
+    <button id="bSwitch">Değiştir<small>Q</small></button>
+  </div>
+  <div id="end">
+    <div id="result"></div>
+    <button id="again">Tekrar oyna</button>
+    <button id="tomenu">Ana menü</button>
+  </div>
+</div>
+
+<script type="module" src="oyun.js"></script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
+</body>
+</html>

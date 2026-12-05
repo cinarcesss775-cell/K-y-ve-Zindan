@@ -561,8 +561,11 @@ function act(p, b) {
 const FILES = Object.fromEntries(fs.readdirSync(PUBLIC).map((f) => ['/' + f, f]));
 FILES['/'] = 'index.html';
 
+let futbol = null;
+try { futbol = require('./futbol/server.js'); futbol.start(); } catch (e) { console.error('Futbol açılamadı:', e.message); }
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
+  if (futbol && (url.pathname === '/futbol' || url.pathname.startsWith('/futbol/'))) return futbol.handle(req, res, url);
   // İnternet sunucusuna telefon uygulaması ve .exe de başka adresten bağlanır
   if (SAVE_SECRET) {
     res.setHeader('Access-Control-Allow-Origin', '*');
