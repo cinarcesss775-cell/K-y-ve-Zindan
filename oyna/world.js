@@ -1,5 +1,6 @@
 // Pixel dünya: zemin, köy, orman, nehir, extra zor bölgeleri, zindan, çarpışmalar
 import { Art, cached, random, pixelate } from './pixel.js';
+import { ISLAND, DOCKS, paintIsland, palm, sign } from './ada.js';
 
 export const PX = 10; // 1 oyun birimi = 10 piksel
 export const DUNGEON = { x: 600, z: 0, r: 26.5 };
@@ -112,7 +113,9 @@ const art = {
   }),
   tree: (v) => cached('tree' + v, () => {
     const a = new Art(34, 42);
-    const [dark, mid, light] = [['#2f5220', '#47732a', '#62933a'], ['#355a1c', '#558028', '#77a438'], ['#27481f', '#3c642a', '#548238']][v % 3];
+    // İlk üçü yeşil (anakara), son üçü turuncu (ada)
+    const [dark, mid, light] = [['#2f5220', '#47732a', '#62933a'], ['#355a1c', '#558028', '#77a438'], ['#27481f', '#3c642a', '#548238'],
+      ['#a3430f', '#d9651a', '#f58a2a'], ['#b0561a', '#e87d1c', '#ffa83a'], ['#8a3010', '#bc4a17', '#e06a22']][v % 6];
     a.oval(17, 39, 9, 2.5, '#00000033').rect(15, 26, 5, 14, '#5e432a').rect(15, 26, 2, 14, '#785838');
     for (const [x, y, r] of [[10, 22, 9], [24, 22, 9], [17, 13, 12]]) a.oval(x, y, r, r * 0.85, dark);
     for (const [x, y, r] of [[10, 20, 7], [23, 19, 7], [16, 11, 9]]) a.oval(x, y, r, r * 0.8, mid);
@@ -125,9 +128,10 @@ const art = {
     a.poly([[2, 14], [1, 9], [6, 3], [12, 2], [18, 7], [19, 14]], base).poly([[6, 4], [12, 3], [14, 7], [7, 9]], light);
     return a.outline().canvas;
   }),
-  bush: () => cached('bush', () => {
+  bush: (v) => cached('bush' + (v || 0), () => {
     const a = new Art(16, 11);
-    a.oval(5, 7, 5, 4, '#3d6626').oval(11, 7, 5, 4, '#3d6626').oval(8, 5, 5, 4, '#558730');
+    const [low, high] = v ? ['#b0561a', '#e87d1c'] : ['#3d6626', '#558730'];
+    a.oval(5, 7, 5, 4, low).oval(11, 7, 5, 4, low).oval(8, 5, 5, 4, high);
     return a.outline('#23401a').canvas;
   }),
   fence: () => cached('fence', () => {
@@ -255,8 +259,46 @@ function layoutVillage() {
   }
 }
 
+// Köyün kuzeydoğu çıkışından limana giden yol
+const ROAD = [[17, -17], [45, -19], [75, -12], [112, -10]];
+function roadDistance(x, z) {
+  let best = Infinity;
+  for (let i = 0; i < ROAD.length - 1; i++) {
+    const [x1, z1] = ROAD[i], [x2, z2] = ROAD[i + 1];
+    const t = Math.max(0, Math.min(1, ((x - x1) * (x2 - x1) + (z - z1) * (z2 - z1)) / ((x2 - x1) ** 2 + (z2 - z1) ** 2)));
+    best = Math.min(best, Math.hypot(x - x1 - (x2 - x1) * t, z - z1 - (z2 - z1) * t));
+  }
+  return best;
+}
+
+function layoutSea() {
+  put(sign(), 22, -20);
+  put(sign(), 100, -13);
+  const noise = random(53);
+  const homes = [[282, -28], [308, -35], [332, -17], [332, 17], [308, 35], [282, 28]]; // patron meydanları boş kalır
+  for (let i = 0; i < 420; i++) {
+    const t = noise() * 6.283, d = Math.sqrt(noise()) * 50;
+    const x = ISLAND.x + Math.cos(t) * d, z = ISLAND.z + Math.sin(t) * d;
+    if (homes.some(([a, b]) => Math.hypot(x - a, z - b) < 10) || (x < 307 && Math.abs(z) < 6)) continue;
+    if (d > 45) {
+      if (i % 3) continue;
+      put(palm(i % 2), x, z);
+      circle(x, z - 0.3, 0.5);
+    } else if (i % 5 === 0) {
+      put(SPRITES.tree(3 + (i % 3)), x, z);
+      circle(x, z - 0.3, 0.5);
+    } else if (i % 11 === 0) {
+      put(SPRITES.rock(3), x, z);
+      circle(x, z - 0.5, 0.75);
+    } else if (i % 2) put(SPRITES.bush(1), x, z);
+  }
+  put(SPRITES.torch(0), DOCKS[1].foot.x + 11, -3);
+  put(SPRITES.torch(1), DOCKS[1].foot.x + 11, 3.5);
+}
+
 function layoutForest() {
-  const free = (x, z, pad) => Math.hypot(x, z) > 27 && LAIRS.every(([a, b]) => Math.hypot(x - a, z - b) > 28) && riverDistance(x, z) > pad;
+  // Kıyı ve limana giden yol açık kalır
+  const free = (x, z, pad) => x < 106 && roadDistance(x, z) > 4 && Math.hypot(x, z) > 27 && LAIRS.every(([a, b]) => Math.hypot(x - a, z - b) > 28) && riverDistance(x, z) > pad;
   for (let i = 0; i < 90; i++) {
     const cx = between(-114, 114), cz = between(-114, 114);
     for (let j = 0; j < 5; j++) {
@@ -333,6 +375,17 @@ function paintWorld() {
   // Nehir
   for (const [width, color] of [[4.4, '#6a6650'], [3.7, '#3d86a6'], [2.6, '#2f6f92']]) for (const [x, z] of riverPoints) disc(x, z, width, color);
   for (let i = 0; i < riverPoints.length; i += 3) a.rect(X(riverPoints[i][0] + noise() * 4 - 2), X(riverPoints[i][1] + noise() * 4 - 2), 5 + noise() * 8, 1, '#cdeefa');
+  // Doğu kıyısı: kumsal ve deniz
+  a.rect(X(108), 0, 6 * PX, size, '#e3c681');
+  for (let y = 0; y < size; y += 12) a.oval(X(108), y, 8 + noise() * 12, 9, '#e3c681');
+  a.rect(X(114), 0, size - X(114), size, '#2f78a8');
+  for (let y = 0; y < size; y += 12) a.oval(X(114), y, 6 + noise() * 10, 9, '#5fb0c4');
+  speckle(111, 0, 4, ['#cdb06c', '#f3dc9c'], 100);
+  // Limana giden toprak yol
+  for (let i = 0; i < ROAD.length - 1; i++) {
+    const [x1, z1] = ROAD[i], [x2, z2] = ROAD[i + 1];
+    for (let t = 0; t <= 1; t += 0.5 / Math.hypot(x2 - x1, z2 - z1)) disc(x1 + (x2 - x1) * t, z1 + (z2 - z1) * t, 1.3, '#c6b594');
+  }
   // Köy
   disc(0, 0, 23, '#6f8c43');
   c.strokeStyle = '#c6b594';
@@ -401,6 +454,7 @@ export function buildWorld() {
   layoutForest();
   layoutLairs();
   layoutDungeon();
+  layoutSea();
   objects.sort((a, b) => a.z - b.z);
-  return { ground: pixelate(paintWorld()), groundOrigin: -120, dungeon: pixelate(paintDungeon()) };
+  return { ground: pixelate(paintWorld()), groundOrigin: -120, dungeon: pixelate(paintDungeon()), island: pixelate(paintIsland(random(77))) };
 }

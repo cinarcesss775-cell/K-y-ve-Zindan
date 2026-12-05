@@ -14,7 +14,22 @@ const BOSSES = [
   { kind: 'ejderha', name: 'Alev Ejderhası', x: 92, z: -92, hp: 2000, dmg: 34 },
   { kind: 'devgolem', name: 'Dağ Devi', x: -92, z: -92, hp: 2600, dmg: 30 },
   { kind: 'lord', name: 'Karanlık Lord', x: -92, z: 92, hp: 2300, dmg: 38 },
+  // Turuncu adanın patronları
+  { kind: 'yengec', name: 'Dev Yengeç', x: 282, z: -28, hp: 3500, dmg: 40, gold: 100 },
+  { kind: 'korsan', name: 'Hayalet Korsan', x: 308, z: -35, hp: 4200, dmg: 44, gold: 120 },
+  { kind: 'orumcek', name: 'Zehir Örümceği', x: 332, z: -17, hp: 4800, dmg: 46, gold: 140 },
+  { kind: 'buzdevi', name: 'Buz Devi', x: 332, z: 17, hp: 5600, dmg: 50, gold: 160 },
+  { kind: 'anka', name: 'Anka Kuşu', x: 308, z: 35, hp: 6500, dmg: 55, gold: 200 },
+  { kind: 'ahtapot', name: 'Ahtapot Kral', x: 282, z: 28, hp: 8000, dmg: 60, gold: 300 },
 ];
+// ---------- Deniz ve ada (public/ada.js ile aynı olmalı) ----------
+const ISLAND = { x: 300, z: 0, r: 52 };
+const ISLAND_SAFE = { x: 248, z: 0, r: 12 };
+const DOCKS = [
+  { foot: { x: 119, z: -10 }, boat: { x: 128, z: -10 } },
+  { foot: { x: 242, z: 0 }, boat: { x: 233, z: 0 } },
+];
+const SHIPS = { sandal: 100, yelkenli: 400, kalyon: 1200 };
 // armor: gelen hasarın ne kadarının engellendiği
 const OUTFITS = {
   baslangic: { price: 0, armor: 0 },
@@ -29,6 +44,12 @@ const THROWS = {
   lord: { kind: 'orb', speed: 17, radius: 2.5, power: 0.8, every: 2.8 },
   ejderha: { kind: 'fire', speed: 20, radius: 3.5, power: 0.8, every: 3.2 },
   devgolem: { kind: 'rock', speed: 13, radius: 3.2, power: 1, every: 3.4 },
+  yengec: { kind: 'bubble', speed: 12, radius: 3, power: 0.8, every: 3 },
+  korsan: { kind: 'cannon', speed: 18, radius: 3.2, power: 1, every: 3.2 },
+  orumcek: { kind: 'poison', speed: 16, radius: 3, power: 0.85, every: 2.6 },
+  buzdevi: { kind: 'ice', speed: 17, radius: 3.4, power: 0.9, every: 3 },
+  anka: { kind: 'sun', speed: 22, radius: 3.8, power: 0.85, every: 2.8 },
+  ahtapot: { kind: 'ink', speed: 15, radius: 4.2, power: 0.9, every: 2.6 },
 };
 const MAX_WEAPON = 30;
 const MAX_PLAYERS = 30, MAX_ROOMS = 20;
@@ -58,7 +79,7 @@ let saves = {};
 try { saves = JSON.parse(localStorage.getItem('kayitlar')) || {}; } catch {}
 let dirty = false;
 function store(p) {
-  saves[p.key] = { gold: p.gold, wl: p.wl, best: p.best, owned: p.owned, outfit: p.outfit };
+  saves[p.key] = { gold: p.gold, wl: p.wl, best: p.best, owned: p.owned, outfit: p.outfit, ships: p.ships, ship: p.ship };
   dirty = true;
   if (SAVE_SECRET) {
     const data = JSON.stringify(saves[p.key]);
@@ -121,7 +142,7 @@ function populate() {
     }
   }
   for (const b of BOSSES) {
-    addMonster({ tier: 'extra', kind: b.kind, name: b.name, x: b.x, z: b.z, hp: b.hp, dmg: b.dmg, speed: 4.2, gold: 50, respawn: 60, dungeon: false });
+    addMonster({ tier: 'extra', kind: b.kind, name: b.name, x: b.x, z: b.z, hp: b.hp, dmg: b.dmg, speed: 4.2, gold: b.gold || 50, respawn: b.gold ? 90 : 60, dungeon: false });
   }
 }
 
@@ -131,7 +152,7 @@ function send(p, event) {
 const toast = (p, text) => send(p, { t: 'msg', text });
 
 function teleport(p, x, z, inDungeon) {
-  p.x = x; p.z = z; p.dungeon = inDungeon; p.tp++;
+  p.x = x; p.z = z; p.dungeon = inDungeon; p.sailing = false; p.tp++;
 }
 const toVillage = (p) => teleport(p, rand(-5, 5), rand(4, 10), false);
 
@@ -223,6 +244,7 @@ function hit(p, m, amount) {
 }
 
 function attack(p, ry) {
+  if (p.sailing) return;
   const c = CLASSES[p.cls];
   const now = Date.now() / 1000;
   if (now - p.lastAtk < c.cd - 0.05) return;
@@ -291,11 +313,14 @@ function updateShots(dt) {
     s.time -= dt;
     if (s.time > 0) return true;
     for (const p of players.values()) {
-      if (p.res && p.dungeon === s.dungeon && dist(p, s) <= s.radius) hurt(p, s.dmg);
+      if (p.res && !p.sailing && p.dungeon === s.dungeon && dist(p, s) <= s.radius) hurt(p, s.dmg);
     }
     return false;
   });
 }
+
+// Köy ve ada iskelesi güvenli bölgedir
+const safe = (p) => Math.hypot(p.x, p.z) <= SAFE || dist(p, ISLAND_SAFE) <= ISLAND_SAFE.r;
 
 function updateMonsters(dt) {
   for (const m of monsters.values()) {
@@ -309,8 +334,8 @@ function updateMonsters(dt) {
     const boss = m.tier === 'extra';
     const sight = m.dungeon ? 100 : boss ? 18 : 12;
     const leash = m.dungeon ? 100 : boss ? 26 : 30;
-    const valid = (p) => p && p.res && p.dungeon === m.dungeon
-      && (m.dungeon || (Math.hypot(p.x, p.z) > SAFE && Math.hypot(p.x - m.hx, p.z - m.hz) < leash));
+    const valid = (p) => p && p.res && !p.sailing && p.dungeon === m.dungeon
+      && (m.dungeon || (!safe(p) && Math.hypot(p.x - m.hx, p.z - m.hz) < leash));
     let target = players.get(m.target);
     if (!valid(target)) {
       target = null;
@@ -337,6 +362,17 @@ function updateMonsters(dt) {
       hurt(target, m.dmg);
       if (target.tp !== tp) m.target = null; // öldü
     }
+    // Yaratıklar denize giremez
+    if (!m.dungeon) {
+      if (m.hx < 180) m.x = Math.min(108, m.x);
+      else {
+        const far = dist(m, ISLAND);
+        if (far > ISLAND.r - 4) {
+          m.x = ISLAND.x + (m.x - ISLAND.x) * (ISLAND.r - 4) / far;
+          m.z = ISLAND.z + (m.z - ISLAND.z) * (ISLAND.r - 4) / far;
+        }
+      }
+    }
     if (!target && !m.dungeon && d < 1) m.hp = Math.min(m.max, m.hp + m.max * 0.2 * dt);
   }
 }
@@ -349,7 +385,7 @@ function tickRoom() {
   updateMonsters(TICK);
   updateShots(TICK);
   for (const p of players.values()) {
-    const rest = !p.dungeon && Math.hypot(p.x, p.z) < SAFE;
+    const rest = !p.dungeon && safe(p);
     p.hp = Math.min(maxHp(p), p.hp + maxHp(p) * (rest ? 0.2 : 0.008) * TICK);
   }
   const list = [...players.values()].filter((p) => p.res);
@@ -360,10 +396,11 @@ function tickRoom() {
         x: r1(me.x), z: r1(me.z), tp: me.tp, hp: Math.ceil(me.hp), max: maxHp(me), gold: me.gold, wl: me.wl,
         dmg: damage(me), cost: me.wl < MAX_WEAPON ? upgradeCost(me.wl) : null,
         dungeon: me.dungeon, best: me.best, swing: me.swing, outfit: me.outfit, owned: me.owned,
+        ships: me.ships, ship: me.ship, sailing: me.sailing,
       },
       players: list.filter((p) => p !== me && p.dungeon === me.dungeon).map((p) => ({
         id: p.id, name: p.name, cls: p.cls, x: r1(p.x), z: r1(p.z), ry: r1(p.ry),
-        hp: Math.ceil(p.hp), max: maxHp(p), swing: p.swing, wl: p.wl, outfit: p.outfit,
+        hp: Math.ceil(p.hp), max: maxHp(p), swing: p.swing, wl: p.wl, outfit: p.outfit, ship: p.sailing ? p.ship : '',
       })),
       monsters: [...monsters.values()].filter((m) => !m.dead && m.dungeon === me.dungeon && (m.dungeon || dist(me, m) < VIEW)).map((m) => ({
         id: m.id, kind: m.kind, tier: m.tier, name: m.name, x: r1(m.x), z: r1(m.z), ry: r1(m.ry), hp: Math.ceil(m.hp), max: m.max, swing: m.swing, rank: m.rank,
@@ -413,7 +450,9 @@ function join(body) {
   const s = Object.hasOwn(saves, key) ? saves[key] : restore(key, body.save) || {};
   const owned = Array.isArray(s.owned) ? s.owned.filter((id) => Object.hasOwn(OUTFITS, id)) : [];
   if (!owned.includes('baslangic')) owned.unshift('baslangic');
+  const ships = Array.isArray(s.ships) ? s.ships.filter((id) => Object.hasOwn(SHIPS, id)) : [];
   const p = {
+    ships, ship: ships.includes(s.ship) ? s.ship : ships[0] || '', sailing: false,
     owned, outfit: owned.includes(s.outfit) ? s.outfit : 'baslangic',
     id: nextId++, secret: 'yerel', key, name, cls,
     gold: s.gold || 0, wl: s.wl || 1, best: s.best || 0,
@@ -435,8 +474,12 @@ function act(p, b) {
       if (p.dungeon) {
         x = Math.max(DUNGEON.x - DUNGEON.r, Math.min(DUNGEON.x + DUNGEON.r, x));
         z = Math.max(DUNGEON.z - DUNGEON.r, Math.min(DUNGEON.z + DUNGEON.r, z));
+      } else if (p.sailing) {
+        x = Math.max(115, Math.min(375, x));
+        z = Math.max(-100, Math.min(100, z));
       } else {
-        x = Math.max(-WORLD, Math.min(WORLD, x));
+        // Yürüyerek denize açılınamaz: anakara ile ada arasında geçiş yok
+        x = p.x < 180 ? Math.max(-WORLD, Math.min(124, x)) : Math.max(237, Math.min(ISLAND.x + ISLAND.r, x));
         z = Math.max(-WORLD, Math.min(WORLD, z));
       }
       p.x = x; p.z = z;
@@ -465,6 +508,34 @@ function act(p, b) {
       p.outfit = b.item;
       store(p);
       return { msg: 'Kıyafet giyildi' };
+    }
+    case 'buyship': {
+      if (!Object.hasOwn(SHIPS, b.item)) return {};
+      if (p.sailing) return { msg: 'Gemideyken değiştiremezsin' };
+      const had = p.ships.includes(b.item);
+      if (!had) {
+        if (p.gold < SHIPS[b.item]) return { msg: `Altın yetmiyor (${SHIPS[b.item]} gerekli)` };
+        p.gold -= SHIPS[b.item];
+        p.ships.push(b.item);
+      }
+      p.ship = b.item;
+      store(p);
+      return { msg: had ? 'Gemi seçildi' : 'Gemin hazır! Doğudaki limana git' };
+    }
+    case 'sail': {
+      if (p.dungeon) return {};
+      if (p.sailing) {
+        const dock = DOCKS.find((d) => dist(p, d.boat) < 17);
+        if (!dock) return { msg: 'İnmek için bir iskeleye yanaş' };
+        teleport(p, dock.foot.x, dock.foot.z, false);
+        return {};
+      }
+      const dock = DOCKS.find((d) => dist(p, d.foot) < 8);
+      if (!dock) return {};
+      if (!p.ship) return { msg: 'Önce marketten bir gemi al' };
+      teleport(p, dock.boat.x, dock.boat.z, false);
+      p.sailing = true;
+      return {};
     }
     case 'dungeon':
       if (p.dungeon) toVillage(p);

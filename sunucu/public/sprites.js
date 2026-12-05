@@ -1,5 +1,6 @@
 // Pixel karakterler, yaratıklar ve efektler
 import { Art, cached, pixelate } from './pixel.js';
+import { ISLAND_MONSTERS } from './ada.js';
 
 const STEEL2 = '#9fa3b3';
 
@@ -175,7 +176,7 @@ function skeleton(f) {
   return a.outline();
 }
 
-const MONSTERS = { kolay: slime, orta: goblin, zor: brute, ejderha: dragon, devgolem: lavaGiant, lord: wraith, iskelet: skeleton };
+const MONSTERS = { kolay: slime, orta: goblin, zor: brute, ejderha: dragon, devgolem: lavaGiant, lord: wraith, iskelet: skeleton, ...ISLAND_MONSTERS };
 // Küçük yaratıklar daha çok küçültülür; kaybolan yüzler elle konur
 const SHRINK = { kolay: 4, orta: 4, zor: 4, iskelet: 4 };
 const FACES = {

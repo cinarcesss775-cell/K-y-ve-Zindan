@@ -77,6 +77,14 @@ export const SOUNDS = {
   fire: () => hiss({ length: 0.7, volume: 0.8, freq: 300, to: 1800, type: 'lowpass' }),
   rock: () => tone(90, { to: 160, length: 0.35, type: 'triangle', volume: 0.55 }),
   patlama: () => { hiss({ length: 0.45, volume: 0.6, freq: 900, to: 80, type: 'lowpass' }); tone(100, { to: 35, length: 0.4, type: 'sine', volume: 0.6 }); },
+  bubble: () => melody([300, 420, 560, 760], 0.07, { length: 0.09, type: 'sine', volume: 0.45 }),
+  cannon: () => { hiss({ length: 0.35, volume: 0.9, freq: 500, to: 60, type: 'lowpass' }); tone(70, { to: 30, length: 0.35, type: 'sine', volume: 0.7 }); },
+  poison: () => { tone(180, { to: 90, length: 0.4, type: 'sawtooth', volume: 0.22 }); hiss({ length: 0.4, volume: 0.35, freq: 4000, to: 1500 }); },
+  ice: () => melody([1568, 2093, 1760, 2637], 0.05, { length: 0.16, type: 'triangle', volume: 0.3 }),
+  sun: () => { hiss({ length: 0.6, volume: 0.8, freq: 500, to: 3000, type: 'lowpass' }); tone(700, { to: 1400, length: 0.4, type: 'sine', volume: 0.2 }); },
+  ink: () => { tone(140, { to: 45, length: 0.55, type: 'sine', volume: 0.7 }); hiss({ length: 0.3, volume: 0.3, freq: 700, to: 200 }); },
+  gemi: () => { tone(880, { length: 0.5, type: 'triangle', volume: 0.4 }); tone(880, { at: 0.28, length: 0.7, type: 'triangle', volume: 0.4 }); tone(120, { to: 90, length: 0.5, type: 'sawtooth', volume: 0.12 }); },
+  dalga: () => hiss({ length: 0.7, volume: 0.35, freq: 400, to: 1400, type: 'lowpass' }),
 };
 
 const lastPlayed = {};
@@ -107,6 +115,16 @@ export const TRACKS = {
     beat: 0.17, lead: 'square', bass: 'sawtooth',
     notes: [0, 0, 12, 0, 11, 0, 8, 7, 0, 0, 12, 0, 14, 12, 11, 8, 1, 1, 13, 1, 12, 1, 8, 7, 6, 7, 8, 11, 12, _, 11, _],
     low: [-12, -12, -12, -12, -11, -11, -6, -5],
+  },
+  deniz: {
+    beat: 0.28, lead: 'triangle', bass: 'triangle',
+    notes: [7, _, 10, 14, _, 12, 10, _, 8, _, 12, 15, _, 14, 12, _, 7, _, 10, 14, _, 17, 15, _, 14, 12, 10, _, 7, _, _, _],
+    low: [-14, -7, -12, -5, -14, -7, -9, -7],
+  },
+  ada: {
+    beat: 0.2, lead: 'square', bass: 'triangle',
+    notes: [5, 8, 9, 12, _, 9, 8, 5, _, 3, 5, _, 8, 5, _, _, 5, 8, 9, 12, _, 15, 12, 9, 8, _, 9, 8, 5, _, _, _],
+    low: [-19, -19, -14, -19, -19, -19, -12, -14],
   },
 };
 const pitch = (n) => 220 * 2 ** (n / 12);

@@ -6,6 +6,7 @@ import { PX, DUNGEON, SPRITES, objects, torches, buildWorld, resolve, waterDepth
 import { K } from './pixel.js';
 import { touch, pad, release } from './dokunmatik.js';
 import { unlock, toggle, settings, play, music } from './ses.js';
+import { DOCKS, SHIPS, SHIP_DECK, ISLAND, shipById, shipSail, shipHull, pier, terrain } from './ada.js';
 // Doğrudan ekran tuvaline, "scale" kat büyütülerek çizilir. Konumlar iri piksele değil
 // ekran pikseline yuvarlanır; böylece kamera yürürken titremez.
 const $ = (id) => document.getElementById(id);
@@ -204,7 +205,7 @@ function onEvent(ev) {
     const a = actors.get('m' + ev.id);
     if (a) { a.attack = ATTACK; a.ranged = true; }
     // Atışın çıktığı yükseklik (ağız / el)
-    const high = ev.kind === 'orb' ? 18 : ev.kind === 'fire' ? 22 : 24;
+    const high = { orb: 18, fire: 22, rock: 24, bubble: 14, cannon: 14, poison: 10, ice: 24, sun: 22, ink: 18 }[ev.kind];
     return effects.push({ type: 'throw', kind: ev.kind, a: ev.a, b: ev.b, radius: ev.radius, time: ev.time, high, age: 0, life: ev.time + 0.35 });
   }
   if (ev.t === 'shot') return effects.push({ type: ev.cls, a: ev.a, b: ev.b, age: 0, life: ev.cls === 'buyucu' ? 0.3 : 0.22 });
@@ -214,6 +215,8 @@ function onEvent(ev) {
     if (ev.me.wl > me.wl) play('guclendir');
     if (ev.me.outfit !== me.outfit) play('kiyafet');
     if (ev.me.dungeon && !me.dungeon) play('zindan');
+    if (ev.me.sailing !== me.sailing) play('gemi');
+    if (ev.me.ships.length > me.ships.length) play('guclendir');
   }
   state = ev;
   me = ev.me;
@@ -277,7 +280,11 @@ function updateHud() {
   }
   const boss = state.monsters.find((m) => m.tier === 'extra' && (d || Math.hypot(m.x - my.x, m.z - my.z) < 24));
   $('boss').style.display = boss ? 'block' : 'none';
-  music(boss ? 'patron' : d ? 'zindan' : 'koy');
+  music(boss ? 'patron' : d ? 'zindan' : me.sailing ? 'deniz' : my.x > 200 ? 'ada' : 'koy');
+  // İskele yakınında gemi düğmesi çıkar
+  const dock = !d && DOCKS.find((k) => Math.hypot(my.x - (me.sailing ? k.boat.x : k.foot.x), my.z - (me.sailing ? k.boat.z : k.foot.z)) < (me.sailing ? 16 : 7));
+  $('sailbtn').style.display = dock ? 'block' : 'none';
+  $('sailbtn').textContent = me.sailing ? 'Gemiden in (E)' : 'Gemiye bin (E)';
   if (boss) {
     $('bossname').textContent = `${boss.name} — ${boss.hp} / ${boss.max}`;
     $('bossfill').style.width = (boss.hp / boss.max) * 100 + '%';
@@ -290,7 +297,38 @@ function renderShop() {
   $('upgrade').textContent = me.cost === null ? 'En yüksek seviye' : `Güçlendir (${me.cost} altın)`;
   $('upgrade').disabled = me.cost === null || me.gold < me.cost;
   renderOutfits();
+  renderShips();
 }
+const shipButtons = new Map();
+function renderShips() {
+  if (!shipButtons.size) {
+    for (const s of SHIPS) {
+      const row = document.createElement('div');
+      row.className = 'row outfit';
+      const picture = document.createElement('canvas');
+      picture.width = 44;
+      picture.height = 42;
+      const c = picture.getContext('2d');
+      c.drawImage(shipSail(s.id, 0), 0, 0);
+      c.drawImage(shipHull(s.id), 0, 0);
+      const label = document.createElement('span');
+      label.textContent = `${s.name} · hız ${s.speed}`;
+      const button = document.createElement('button');
+      button.onclick = () => { button.blur(); action({ t: 'buyship', item: s.id }); };
+      row.append(picture, label, button);
+      $('ships').append(row);
+      shipButtons.set(s.id, button);
+    }
+  }
+  for (const s of SHIPS) {
+    const button = shipButtons.get(s.id);
+    const owned = me.ships.includes(s.id), used = me.ship === s.id;
+    const label = used ? 'Seçili' : owned ? 'Seç' : `${s.price} altın`;
+    if (button.textContent !== label) button.textContent = label;
+    button.disabled = used || me.sailing || (!owned && me.gold < s.price);
+  }
+}
+$('sailbtn').onclick = (e) => { action({ t: 'sail' }); e.target.blur(); };
 // Satırlar bir kez kurulur, sonra yalnızca yazıları güncellenir (yoksa tıklama kaçar)
 const outfitButtons = new Map();
 function renderOutfits() {
@@ -350,6 +388,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'KeyZ') action({ t: 'dungeon' });
   if (e.code === 'KeyB') toggleShop();
+  if (e.code === 'KeyE') action({ t: 'sail' });
   if (e.code === 'KeyM') flip('ses');
   if (e.code === 'KeyN') flip('muzik');
   if (e.code === 'Escape' && $('shop').style.display === 'block') toggleShop();
@@ -370,6 +409,7 @@ setInterval(async () => {
 }, 70);
 
 // ---------- Güncelleme ----------
+let waveTimer = 0;
 function update(dt) {
   let f = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0);
   let s = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
@@ -377,22 +417,26 @@ function update(dt) {
   my.moving = f !== 0 || s !== 0;
   if (my.moving) {
     const len = Math.hypot(s, f);
-    my.x += (s / len) * 8 * dt;
-    my.z += (f / len) * 8 * dt;
+    const speed = me.sailing ? shipById(me.ship).speed : 8;
+    my.x += (s / len) * speed * dt;
+    my.z += (f / len) * speed * dt;
     my.heading = Math.atan2(s, f);
     face(my, s, f);
     if (me.dungeon) {
       my.x = Math.max(DUNGEON.x - DUNGEON.r, Math.min(DUNGEON.x + DUNGEON.r, my.x));
       my.z = Math.max(DUNGEON.z - DUNGEON.r, Math.min(DUNGEON.z + DUNGEON.r, my.z));
     } else {
-      const free = resolve(Math.max(-112, Math.min(112, my.x)), Math.max(-112, Math.min(112, my.z)));
+      const solid = me.sailing ? my : resolve(Math.max(-112, my.x), Math.max(-112, Math.min(112, my.z)));
+      const free = terrain(solid.x, solid.z, me.sailing);
       my.x = free.x;
       my.z = free.z;
     }
   }
   my.attack -= dt;
   nextAttack -= dt;
-  if ((attackHeld || pad.attack || keys.has('Space')) && nextAttack <= 0) {
+  // Yelken açınca dalga sesi
+  if (me.sailing && my.moving && (waveTimer -= dt) <= 0) { waveTimer = 0.9; play('dalga'); }
+  if (!me.sailing && (attackHeld || pad.attack || keys.has('Space')) && nextAttack <= 0) {
     nextAttack = COOLDOWN[myClass];
     my.attack = ATTACK;
     play(myClass);
@@ -439,6 +483,58 @@ function sprite(img, x, y, flip = false, sink = 0, anchor = Math.round(img.width
   g.drawImage(img, 0, 0, img.width, h, -anchor, 0, img.width, h);
   g.restore();
 }
+// Gemi: dalgada sallanır, giderken arkasında köpük bırakır
+function shipDraw(a, ship, cls, wl, time, outfit) {
+  const phase = a === my ? 0 : a.data.id;
+  const bob = Math.round(Math.sin(time * 2.6 + phase));
+  const x = sx(a.x), y = sy(a.z) + bob;
+  const flip = a.flip;
+  if (a.moving) {
+    const back = flip ? 1 : -1;
+    for (let i = 0; i < 9; i++) {
+      const k = (time * 2.2 + i / 9) % 1;
+      g.fillStyle = `rgba(235,250,255,${1 - k})`;
+      const wx = x + back * (12 + k * 22), wy = sy(a.z) + (i % 2 ? 1 : -1) * (1 + k * 6);
+      g.fillRect(snap(wx), snap(wy), k < 0.5 ? 3 : 2, 1);
+    }
+  }
+  g.fillStyle = 'rgba(210,240,255,.6)';
+  const ripple = Math.floor(time * 3) % 2;
+  g.fillRect(x - 17 - ripple, sy(a.z) + 2, 34 + ripple * 2, 1);
+  sprite(shipSail(ship, Math.floor(time * 3 + phase) % 2), x, y + 3, flip, 0, 22);
+  sprite(heroSprite(cls, wl, false, -1, 0, outfit), x, y + 4 - SHIP_DECK[ship], flip, 0, ANCHOR);
+  sprite(shipHull(ship), x, y + 3, flip, 0, 22);
+}
+// Deniz, dalgalar, ada ve iskeleler
+function seaDraw(time) {
+  const left = Math.max(0, sx(120));
+  if (left >= viewW + 1) return drawPiers();
+  g.fillStyle = '#2f78a8';
+  g.fillRect(left, 0, viewW + 1 - left, viewH + 1);
+  // Dalgacıklar dünyaya sabit bir ızgarada kayar
+  const step = 22;
+  for (let row = Math.floor(camY / step) - 1; row * step < camY + viewH; row++) {
+    for (let col = Math.floor(camX / step) - 1; col * step < camX + viewW; col++) {
+      const seed = ((row * 31 + col * 17) % 11 + 11) % 11;
+      const x = snap(col * step + (row % 2) * 11 + Math.sin(time * 0.9 + seed) * 4) - camX;
+      const y = snap(row * step + seed) - camY;
+      if (x < left) continue;
+      g.fillStyle = Math.sin(time * 1.8 + seed * 1.3) > 0.2 ? '#7fc4dd' : '#3f8cba';
+      g.fillRect(x, y, 5, 1);
+      g.fillRect(x + 2, y - 1, 2, 1);
+    }
+  }
+  const half = world.island.width / 2;
+  g.drawImage(world.island, sx(ISLAND.x) - half, sy(ISLAND.z) - half);
+  drawPiers();
+}
+function drawPiers() {
+  for (const dock of DOCKS) {
+    const img = pier(Math.round((dock.to - dock.from) * P));
+    g.drawImage(img, sx(dock.from), sy(dock.foot.z) - 7);
+  }
+}
+
 function heroDraw(a, cls, wl, time, outfit) {
   let x = sx(a.x), y = sy(a.z);
   const sink = me.dungeon ? 0 : Math.round(waterDepth(a.x, a.z) / 4);
@@ -465,7 +561,10 @@ function draw(time) {
   g.fillRect(0, 0, viewW + 1, viewH + 1);
   const inDungeon = me?.dungeon;
   if (inDungeon) g.drawImage(world.dungeon, sx(DUNGEON.x) - Math.round(320 / K), sy(DUNGEON.z) - Math.round(320 / K));
-  else g.drawImage(world.ground, sx(world.groundOrigin), sy(world.groundOrigin));
+  else {
+    g.drawImage(world.ground, sx(world.groundOrigin), sy(world.groundOrigin));
+    seaDraw(time);
+  }
 
   // Her şey ayak noktasına göre sıralanıp arkadan öne çizilir
   const list = [];
@@ -478,17 +577,17 @@ function draw(time) {
     for (const t of torches) list.push({ z: t.z, draw: () => sprite(SPRITES.torch(Math.floor(time * 8 + t.x) % 2), sx(t.x), sy(t.z)) });
   }
   if (session && me) {
-    list.push({ z: my.z, draw: () => heroDraw(my, myClass, me.wl, time, me.outfit) });
+    list.push({ z: my.z, draw: () => (me.sailing ? shipDraw(my, me.ship, myClass, me.wl, time, me.outfit) : heroDraw(my, myClass, me.wl, time, me.outfit)) });
     for (const a of actors.values()) {
       const d = a.data;
       if (d.cls) {
-        list.push({ z: a.z, draw: () => heroDraw(a, d.cls, d.wl, time, d.outfit) });
+        list.push({ z: a.z, draw: () => (d.ship ? shipDraw(a, d.ship, d.cls, d.wl, time, d.outfit) : heroDraw(a, d.cls, d.wl, time, d.outfit)) });
         continue;
       }
       list.push({
         z: a.z,
         draw: () => {
-          const floating = d.kind === 'lord' || d.kind === 'iskelet' || d.kind === 'ejderha';
+          const floating = ['lord', 'iskelet', 'ejderha', 'anka', 'ahtapot'].includes(d.kind);
           const speed = d.kind === 'ejderha' ? (a.walk > 0 ? 5 : 2.5) : a.walk > 0 ? 6 : 2;
           const img = tinted(monsterSprite(d.kind, Math.floor(time * speed + d.id) % 2), d.rank);
           const sink = inDungeon || floating ? 0 : Math.round(Math.min(waterDepth(a.x, a.z), d.kind === 'kolay' ? 5 : 9) / K);
@@ -558,9 +657,14 @@ function bar(x, y, ratio) {
 }
 function labels() {
   if (!session || !me) return;
+  if (!me.dungeon) {
+    const place = (value, x, z, up) => text(value, sx(x) * scale, (sy(z) - up) * scale, '#ffe9a8', 12);
+    place('LİMAN →', 22, -20, 17);
+    for (const dock of DOCKS) place(dock.name, dock.foot.x, dock.foot.z, 20);
+  }
   for (const a of actors.values()) {
     const d = a.data;
-    const x = sx(a.x) * scale, y = (sy(a.z) - (d.cls ? 11 : (a.height || 8) + 1)) * scale;
+    const x = sx(a.x) * scale, y = (sy(a.z) - (d.cls ? (d.ship ? 11 + SHIP_DECK[d.ship] * 2 : 11) : (a.height || 8) + 1)) * scale;
     if (x < -50 || x > screen.width + 50 || y < -30 || y > screen.height + 30) continue;
     if (d.cls) {
       text(d.name, x, y - 8, '#fff');
