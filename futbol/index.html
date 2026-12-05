@@ -129,6 +129,17 @@
 </div>
 
 <script type="module" src="oyun.js"></script>
-<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
+<script>
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Android ve Mac: tarayıcı izin verince menüde yükleme düğmesi çıkar
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  const button = document.createElement('button');
+  button.id = 'install';
+  button.textContent = 'Uygulama olarak yükle';
+  button.onclick = () => { e.prompt(); button.remove(); };
+  document.getElementById('play').after(button);
+});
+</script>
 </body>
 </html>

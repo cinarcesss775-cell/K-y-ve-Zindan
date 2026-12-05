@@ -1,4 +1,4 @@
-const CACHE = 'pixel-futbol-156a59599d';
+const CACHE = 'pixel-futbol-46ab3be10c';
 const FILES = ["./","cizim.js","oyun.js","ses.js","sim.js","index.html","simge-192.png","simge-512.png","manifest.json"];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys()
