@@ -50,4 +50,9 @@ footer { padding: 18px; text-align: center; color: #7c7595; border-top: 3px soli
 header { min-height: 640px; max-height: 880px; }
 .indir.online { background: #5fd3ff; }
 .indir.online:hover { filter: brightness(1.12); }
+#futbol { padding-bottom: 60px; }
+.oyun-resmi { display: block; width: 100%; height: auto; image-rendering: pixelated; border: 4px solid #e3b955; margin: 0 auto 18px; }
+.futbol-bilgi { margin-top: 28px; }
+#futbol .kurulum { text-align: left; margin-bottom: 18px; padding-top: 24px; }
+#futbol .kurulum h2 { font-size: 22px; }
 header { min-height: 700px; max-height: 920px; }
