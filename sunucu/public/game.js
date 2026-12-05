@@ -5,6 +5,7 @@ import { drawThrow } from './patron.js';
 import { PX, DUNGEON, SPRITES, objects, torches, buildWorld, resolve, waterDepth } from './world.js';
 import { K } from './pixel.js';
 import { touch, pad, release } from './dokunmatik.js';
+import { unlock, toggle, settings, play, music } from './ses.js';
 // Doğrudan ekran tuvaline, "scale" kat büyütülerek çizilir. Konumlar iri piksele değil
 // ekran pikseline yuvarlanır; böylece kamera yürürken titremez.
 const $ = (id) => document.getElementById(id);
@@ -128,6 +129,7 @@ async function action(body) {
 }
 
 $('start').onclick = async () => {
+  unlock();
   let uid = localStorage.getItem('uid');
   if (!uid) {
     uid = Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -163,6 +165,7 @@ $('start').onclick = async () => {
   source.onerror = () => {
     source.close();
     $('lost').style.display = 'flex';
+    music(null);
   };
   $('menu').style.display = 'none';
   $('hud').style.display = 'block';
@@ -180,14 +183,24 @@ const saveName = (cls, name) => `kayit|${cls}|${name.toLocaleLowerCase('tr')}`;
 let saveSlot = null;
 function onEvent(ev) {
   if (ev.t === 'save') return localStorage.setItem(saveSlot, JSON.stringify({ data: ev.data, sig: ev.sig }));
-  if (ev.t === 'msg') return toast(ev.text);
+  if (ev.t === 'msg') {
+    if (ev.text.includes('BİTİRDİN')) play('zafer');
+    else if (ev.text.includes('tamam!')) play('seviye');
+    else if (ev.text.startsWith('Öldün')) play('yenildin');
+    else if (/\+\d+ altın/.test(ev.text)) play('altin');
+    return toast(ev.text);
+  }
   if (ev.t === 'hurt') {
+    play('aci');
     $('flash').style.opacity = 0.45;
     setTimeout(() => ($('flash').style.opacity = 0), 120);
     return;
   }
+  if (ev.t === 'dmg') play('vur');
   if (ev.t === 'dmg') return effects.push({ type: 'number', x: ev.x + Math.random() - 0.5, z: ev.z, n: ev.n, age: 0, life: 0.7 });
   if (ev.t === 'boss') {
+    play(ev.kind);
+    setTimeout(() => play('patlama'), ev.time * 1000);
     const a = actors.get('m' + ev.id);
     if (a) { a.attack = ATTACK; a.ranged = true; }
     // Atışın çıktığı yükseklik (ağız / el)
@@ -196,6 +209,12 @@ function onEvent(ev) {
   }
   if (ev.t === 'shot') return effects.push({ type: ev.cls, a: ev.a, b: ev.b, age: 0, life: ev.cls === 'buyucu' ? 0.3 : 0.22 });
 
+  // Silah, kıyafet ve zindan değişince sesi çalınır
+  if (me) {
+    if (ev.me.wl > me.wl) play('guclendir');
+    if (ev.me.outfit !== me.outfit) play('kiyafet');
+    if (ev.me.dungeon && !me.dungeon) play('zindan');
+  }
   state = ev;
   me = ev.me;
   if (me.tp !== lastTp) {
@@ -226,7 +245,10 @@ function onEvent(ev) {
   for (const [key, a] of actors) {
     if (seen.has(key)) continue;
     // Az önce vurulmuş bir yaratık yok olduysa dağılarak ölür
-    if (key[0] === 'm' && a.hit > -0.4) effects.push({ type: 'poof', x: a.x, z: a.z, size: a.height || 8, age: 0, life: 0.45 });
+    if (key[0] === 'm' && a.hit > -0.4) {
+      effects.push({ type: 'poof', x: a.x, z: a.z, size: a.height || 8, age: 0, life: 0.45 });
+      play('olum');
+    }
     actors.delete(key);
   }
   updateHud();
@@ -255,6 +277,7 @@ function updateHud() {
   }
   const boss = state.monsters.find((m) => m.tier === 'extra' && (d || Math.hypot(m.x - my.x, m.z - my.z) < 24));
   $('boss').style.display = boss ? 'block' : 'none';
+  music(boss ? 'patron' : d ? 'zindan' : 'koy');
   if (boss) {
     $('bossname').textContent = `${boss.name} — ${boss.hp} / ${boss.max}`;
     $('bossfill').style.width = (boss.hp / boss.max) * 100 + '%';
@@ -301,6 +324,17 @@ function toggleShop() {
   $('shop').style.display = open ? 'block' : 'none';
   if (open && me) renderShop();
 }
+// ---------- Ses düğmeleri ----------
+function soundLabels() {
+  $('soundbtn').textContent = `Ses: ${settings.ses ? 'Açık' : 'Kapalı'}`;
+  $('musicbtn').textContent = `Müzik: ${settings.muzik ? 'Açık' : 'Kapalı'}`;
+}
+function flip(key) { toggle(key); soundLabels(); }
+$('soundbtn').onclick = (e) => { flip('ses'); e.target.blur(); };
+$('musicbtn').onclick = (e) => { flip('muzik'); e.target.blur(); };
+soundLabels();
+addEventListener('click', (e) => { if (e.target.closest('button, .card') && e.target.id !== 'hit') play('tik'); });
+
 $('upgrade').onclick = () => action({ t: 'upgrade' });
 $('shopbtn').onclick = (e) => { toggleShop(); e.target.blur(); };
 $('closeshop').onclick = toggleShop;
@@ -316,6 +350,8 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'KeyZ') action({ t: 'dungeon' });
   if (e.code === 'KeyB') toggleShop();
+  if (e.code === 'KeyM') flip('ses');
+  if (e.code === 'KeyN') flip('muzik');
   if (e.code === 'Escape' && $('shop').style.display === 'block') toggleShop();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -359,6 +395,7 @@ function update(dt) {
   if ((attackHeld || pad.attack || keys.has('Space')) && nextAttack <= 0) {
     nextAttack = COOLDOWN[myClass];
     my.attack = ATTACK;
+    play(myClass);
     let best = 22;
     for (const m of state.monsters) {
       const d = Math.hypot(m.x - my.x, m.z - my.z);

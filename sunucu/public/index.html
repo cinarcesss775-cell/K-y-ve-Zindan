@@ -25,7 +25,8 @@
   .bar { position: relative; height: 18px; background: #300; overflow: hidden; }
   .bar i { position: absolute; inset: 0 auto 0 0; background: #e63946; }
   .bar span { position: relative; display: block; text-align: center; font-size: 12px; line-height: 18px; }
-  #buttons { position: fixed; right: 12px; top: 12px; display: flex; gap: 8px; }
+  #buttons { position: fixed; right: 12px; top: 12px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; max-width: calc(100vw - 304px); }
+  #buttons .sound { background: #3a3452; color: #fff; }
   #help { position: fixed; left: 12px; bottom: 12px; font-size: 12px; line-height: 1.7; }
   #boss { display: none; position: fixed; left: 50%; bottom: 90px; width: min(560px, 80vw); transform: translateX(-50%); text-align: center; }
   #boss .bar { height: 22px; border: 3px solid #fff8; }
@@ -63,7 +64,7 @@
     #stats { left: 6px; top: 6px; width: 190px; padding: 6px 8px; font-size: 11px; line-height: 1.5; }
     #stats .bar { height: 14px; }
     #stats .bar span { line-height: 14px; font-size: 11px; }
-    #buttons { right: 6px; top: 6px; flex-direction: column; gap: 6px; }
+    #buttons { right: 6px; top: 6px; flex-direction: column; flex-wrap: nowrap; align-items: flex-end; gap: 6px; max-width: none; }
     #buttons button { font-size: 12px; padding: 6px 8px; }
     #dungeon { top: 112px; font-size: 11px; padding: 5px 8px; }
     #toasts { top: 150px; width: 90vw; font-size: 12px; }
@@ -74,6 +75,11 @@
     .card { flex: 1; min-width: 0; padding: 6px 4px; font-size: 0; }
     .card canvas { width: 76px; height: 52px; max-width: 100%; }
     .card b { font-size: 13px; margin: 0; }
+  }
+  /* Dik tutulan telefonda ses düğmelerinin altında kalsın */
+  @media (max-width: 600px) {
+    #dungeon { top: 150px; }
+    #toasts { top: 188px; }
   }
   #lost { display: none; position: fixed; inset: 0; background: #000c; align-items: center; justify-content: center; flex-direction: column; gap: 14px; }
 </style>
@@ -112,11 +118,14 @@
   <div id="buttons">
     <button id="shopbtn">Market (B)</button>
     <button id="dungeonbtn">Zindan (Z)</button>
+    <button id="soundbtn" class="sound">Ses: Açık</button>
+    <button id="musicbtn" class="sound">Müzik: Açık</button>
   </div>
   <div id="help" class="panel">
     WASD / ok tuşları: yürü<br>
     Sol tık / Boşluk: saldır<br>
-    B: market · Z: zindana gir / çık
+    B: market · Z: zindana gir / çık<br>
+    M: ses · N: müzik
   </div>
   <div id="touch"><div id="stick"><i></i></div><button id="hit">Saldır</button></div>
   <div id="dungeon" class="panel"></div>
