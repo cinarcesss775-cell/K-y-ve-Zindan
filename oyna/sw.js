@@ -1,4 +1,4 @@
-const CACHE = 'koy-ve-zindan-fad3b10f80';
+const CACHE = 'koy-ve-zindan-84ef22801f';
 const FILES = ["./","animasyon.js","dokunmatik.js","game.js","kahraman.js","kiyafetler.js","patron.js","pixel.js","sprites.js","world.js","index.html","yerel.js","simge-192.png","simge-512.png","manifest.json"];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys()

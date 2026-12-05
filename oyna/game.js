@@ -103,7 +103,9 @@ $('start').onclick = async () => {
   localStorage.setItem('isim', name);
   $('start').disabled = true;
   try {
-    const out = await post('/join', { uid, name, cls: chosen });
+    saveSlot = saveName(chosen, name || 'Kahraman');
+    const save = JSON.parse(localStorage.getItem(saveSlot) || 'null');
+    const out = await post('/join', { uid, name, cls: chosen, save });
     if (out.error) throw new Error(out.error);
     session = out;
     myClass = chosen;
@@ -128,7 +130,11 @@ function face(a, dx, dz) {
   else { a.back = false; a.flip = dx < 0; }
 }
 
+// İnternetteki sunucudan gelen imzalı kayıt, karakter başına saklanır
+const saveName = (cls, name) => `kayit|${cls}|${name.toLocaleLowerCase('tr')}`;
+let saveSlot = null;
 function onEvent(ev) {
+  if (ev.t === 'save') return localStorage.setItem(saveSlot, JSON.stringify({ data: ev.data, sig: ev.sig }));
   if (ev.t === 'msg') return toast(ev.text);
   if (ev.t === 'hurt') {
     $('flash').style.opacity = 0.45;

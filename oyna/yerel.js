@@ -31,6 +31,8 @@ const THROWS = {
   devgolem: { kind: 'rock', speed: 13, radius: 3.2, power: 1, every: 3.4 },
 };
 const MAX_WEAPON = 30;
+const MAX_PLAYERS = 30;
+const VIEW = 70; // köyde bundan uzaktaki yaratıklar gönderilmez (veri az gitsin)
 const WORLD = 112, SAFE = 22;
 const DUNGEON = { x: 600, z: 0, r: 27, max: 50 };
 
@@ -41,12 +43,26 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const rand = (a, b) => a + Math.random() * (b - a);
 
 // ---------- Kayıt ----------
+// İnternetteki sunucunun diski silinebildiği için kayıt, imzalı olarak oyuncuda da saklanır
+const SAVE_SECRET = typeof process === 'undefined' ? '' : process.env.KAYIT_ANAHTARI || '';
+const sign = (key, data) => crypto.createHmac('sha256', SAVE_SECRET).update(key + '\n' + data).digest('hex');
+// İmzası tutmayan (elle değiştirilmiş) kayıt kabul edilmez
+function restore(key, copy) {
+  if (!SAVE_SECRET || typeof copy?.data !== 'string' || typeof copy.sig !== 'string') return null;
+  const right = Buffer.from(sign(key, copy.data)), given = Buffer.from(copy.sig);
+  if (right.length !== given.length || !crypto.timingSafeEqual(right, given)) return null;
+  return JSON.parse(copy.data);
+}
 let saves = {};
 try { saves = JSON.parse(localStorage.getItem('kayitlar')) || {}; } catch {}
 let dirty = false;
 function store(p) {
   saves[p.key] = { gold: p.gold, wl: p.wl, best: p.best, owned: p.owned, outfit: p.outfit };
   dirty = true;
+  if (SAVE_SECRET) {
+    const data = JSON.stringify(saves[p.key]);
+    send(p, { t: 'save', data, sig: sign(p.key, data) });
+  }
 }
 function flush() {
   if (!dirty) return;
@@ -321,7 +337,7 @@ setInterval(() => {
         id: p.id, name: p.name, cls: p.cls, x: r1(p.x), z: r1(p.z), ry: r1(p.ry),
         hp: Math.ceil(p.hp), max: maxHp(p), swing: p.swing, wl: p.wl, outfit: p.outfit,
       })),
-      monsters: [...monsters.values()].filter((m) => !m.dead && m.dungeon === me.dungeon).map((m) => ({
+      monsters: [...monsters.values()].filter((m) => !m.dead && m.dungeon === me.dungeon && (m.dungeon || dist(me, m) < VIEW)).map((m) => ({
         id: m.id, kind: m.kind, tier: m.tier, name: m.name, x: r1(m.x), z: r1(m.z), ry: r1(m.ry), hp: Math.ceil(m.hp), max: m.max, swing: m.swing, rank: m.rank,
       })),
       dungeon: me.dungeon ? { level: dungeon.level, wait: Math.max(0, Math.ceil(dungeon.wait)), done: dungeon.done } : null,
@@ -338,7 +354,8 @@ function join(body) {
   const key = `${String(body.uid || '').slice(0, 40)}|${name.toLocaleLowerCase('tr')}|${cls}`;
   // Aynı karakter tekrar girerse eskisini çıkar
   for (const old of players.values()) if (old.key === key) { old.res?.end(); players.delete(old.id); }
-  const s = Object.hasOwn(saves, key) ? saves[key] : {};
+  if (players.size >= MAX_PLAYERS) return { error: 'Sunucu dolu, biraz sonra dene' };
+  const s = Object.hasOwn(saves, key) ? saves[key] : restore(key, body.save) || {};
   const owned = Array.isArray(s.owned) ? s.owned.filter((id) => Object.hasOwn(OUTFITS, id)) : [];
   if (!owned.includes('baslangic')) owned.unshift('baslangic');
   const p = {
