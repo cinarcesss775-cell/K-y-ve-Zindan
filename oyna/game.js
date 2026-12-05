@@ -83,8 +83,42 @@ const my = { x: 0, z: 8, heading: 0, back: false, flip: false, moving: false, at
 const actors = new Map();
 const effects = [];
 
+// ---------- Odalar ----------
+// Oda kodu ile oynanınca internet sunucusuna bağlanılır
+const ONLINE = 'https://ycc-koy-ve-zindan.onrender.com';
+const onlineBase = location.origin === ONLINE ? '' : ONLINE;
+let server = ''; // '' = sayfanın kendi sunucusu
+let mode = 'normal', roomCode = '';
+const HINTS = {
+  normal: location.origin === ONLINE ? 'Herkese açık köy' : 'Odasız oyun',
+  yeni: 'Sana bir oda kodu verilir; arkadaşların o kodla katılır',
+  katil: 'Arkadaşının verdiği 4 harfli kodu yaz',
+};
+function setMode(next) {
+  mode = next;
+  for (const b of document.querySelectorAll('.mode')) b.classList.toggle('on', b.dataset.mode === next);
+  $('code').style.display = next === 'katil' ? 'block' : 'none';
+  $('modehint').textContent = HINTS[next];
+}
+for (const b of document.querySelectorAll('.mode')) b.onclick = () => setMode(b.dataset.mode);
+// Davet bağlantısıyla gelindiyse kod hazır olsun
+const invited = new URLSearchParams(location.search).get('oda');
+if (invited) $('code').value = invited.slice(0, 4).toUpperCase();
+setMode(invited ? 'katil' : 'normal');
+$('invite').onclick = async (e) => {
+  e.target.blur();
+  const link = `${ONLINE}/?oda=${roomCode}`;
+  try {
+    if (touch && navigator.share) await navigator.share({ title: 'Köy ve Zindan', text: `Oda kodu: ${roomCode}`, url: link });
+    else {
+      await navigator.clipboard.writeText(link);
+      toast('Davet bağlantısı kopyalandı');
+    }
+  } catch { toast(`Oda kodu: ${roomCode}`); }
+};
+
 async function post(url, body) {
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await fetch(server + url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   return r.json();
 }
 async function action(body) {
@@ -105,15 +139,26 @@ $('start').onclick = async () => {
   try {
     saveSlot = saveName(chosen, name || 'Kahraman');
     const save = JSON.parse(localStorage.getItem(saveSlot) || 'null');
-    const out = await post('/join', { uid, name, cls: chosen, save });
+    const code = $('code').value.trim().toUpperCase();
+    if (mode === 'katil' && code.length !== 4) throw new Error('4 harfli oda kodunu yaz');
+    server = mode === 'normal' ? '' : onlineBase;
+    // Uyuyan internet sunucusu ilk istekte geç cevap verir
+    $('start').textContent = server ? 'Bağlanıyor... (1 dk sürebilir)' : 'Bağlanıyor...';
+    const room = mode === 'yeni' ? 'YENI' : mode === 'katil' ? code : '';
+    const out = await post('/join', { uid, name, cls: chosen, save, room });
     if (out.error) throw new Error(out.error);
-    session = out;
+    session = { id: out.id, secret: out.secret };
+    roomCode = out.room || '';
+    $('roomline').style.display = roomCode ? 'block' : 'none';
+    $('room').textContent = roomCode;
+    if (roomCode) toast(`Oda kodu: ${roomCode}`);
     myClass = chosen;
   } catch (e) {
     $('start').disabled = false;
-    return toast('Bağlanılamadı: ' + e.message);
+    $('start').textContent = 'Oyuna Başla';
+    return toast('Bağlanılamadı: ' + (e.name === 'TypeError' ? 'internet sunucusuna ulaşılamadı' : e.message));
   }
-  const source = new EventSource(`/events?id=${session.id}&secret=${session.secret}`);
+  const source = new EventSource(`${server}/events?id=${session.id}&secret=${session.secret}`);
   source.onmessage = (e) => onEvent(JSON.parse(e.data));
   source.onerror = () => {
     source.close();

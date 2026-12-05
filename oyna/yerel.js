@@ -31,7 +31,8 @@ const THROWS = {
   devgolem: { kind: 'rock', speed: 13, radius: 3.2, power: 1, every: 3.4 },
 };
 const MAX_WEAPON = 30;
-const MAX_PLAYERS = 30;
+const MAX_PLAYERS = 30, MAX_ROOMS = 20;
+const CODE_LETTERS = 'ABCDEFGHJKLMNPRSTUVYZ23456789'; // karışabilen harf ve rakamlar yok
 const VIEW = 70; // köyde bundan uzaktaki yaratıklar gönderilmez (veri az gitsin)
 const WORLD = 112, SAFE = 22;
 const DUNGEON = { x: 600, z: 0, r: 27, max: 50 };
@@ -72,11 +73,36 @@ function flush() {
 setInterval(flush, 3000);
 
 // ---------- Dünya ----------
-const players = new Map();
-const monsters = new Map();
-let shots = []; // havadaki patron atışları
+// Her odanın kendi oyuncuları, yaratıkları ve zindanı var. '' kodlu oda herkese açık köy.
+const rooms = new Map();
+let world, players, monsters, dungeon; // şu an üzerinde işlem yapılan oda
 let nextId = 1;
-const dungeon = { level: 0, wait: 0, done: false };
+function use(room) {
+  world = room;
+  ({ players, monsters, dungeon } = room);
+}
+function createRoom(code) {
+  const room = { code, players: new Map(), monsters: new Map(), shots: [], dungeon: { level: 0, wait: 0, done: false }, empty: 0 };
+  rooms.set(code, room);
+  use(room);
+  populate();
+  return room;
+}
+function newCode() {
+  let code;
+  do code = Array.from({ length: 4 }, () => CODE_LETTERS[Math.floor(Math.random() * CODE_LETTERS.length)]).join('');
+  while (rooms.has(code));
+  return code;
+}
+// Oyuncuyu bulur ve işlemler onun odasında yapılsın diye o odayı seçer
+function findPlayer(id) {
+  for (const room of rooms.values()) {
+    const p = room.players.get(id);
+    if (p) { use(room); return p; }
+  }
+  return null;
+}
+const allPlayers = () => [...rooms.values()].flatMap((room) => [...room.players.values()]);
 
 function addMonster(m) {
   m.id = nextId++;
@@ -86,15 +112,17 @@ function addMonster(m) {
   monsters.set(m.id, m);
   return m;
 }
-for (const [tier, t] of Object.entries(TIERS)) {
-  for (let i = 0; i < t.count; i++) {
-    const a = (i / t.count) * Math.PI * 2 + rand(-0.15, 0.15);
-    const r = rand(t.r[0], t.r[1]);
-    addMonster({ tier, kind: tier, x: Math.cos(a) * r, z: Math.sin(a) * r, hp: t.hp, dmg: t.dmg, speed: t.speed, gold: t.gold, respawn: t.respawn, dungeon: false });
+function populate() {
+  for (const [tier, t] of Object.entries(TIERS)) {
+    for (let i = 0; i < t.count; i++) {
+      const a = (i / t.count) * Math.PI * 2 + rand(-0.15, 0.15);
+      const r = rand(t.r[0], t.r[1]);
+      addMonster({ tier, kind: tier, x: Math.cos(a) * r, z: Math.sin(a) * r, hp: t.hp, dmg: t.dmg, speed: t.speed, gold: t.gold, respawn: t.respawn, dungeon: false });
+    }
   }
-}
-for (const b of BOSSES) {
-  addMonster({ tier: 'extra', kind: b.kind, name: b.name, x: b.x, z: b.z, hp: b.hp, dmg: b.dmg, speed: 4.2, gold: 50, respawn: 60, dungeon: false });
+  for (const b of BOSSES) {
+    addMonster({ tier: 'extra', kind: b.kind, name: b.name, x: b.x, z: b.z, hp: b.hp, dmg: b.dmg, speed: 4.2, gold: 50, respawn: 60, dungeon: false });
+  }
 }
 
 function send(p, event) {
@@ -111,7 +139,7 @@ const toVillage = (p) => teleport(p, rand(-5, 5), rand(4, 10), false);
 const inDungeon = () => [...players.values()].filter((p) => p.dungeon && p.res);
 function clearDungeon() {
   for (const m of monsters.values()) if (m.dungeon) monsters.delete(m.id);
-  shots = shots.filter((s) => !s.dungeon);
+  world.shots = world.shots.filter((s) => !s.dungeon);
 }
 // Her 10 seviyede iskeletler bir rütbe atlar
 const RANKS = ['İskelet', 'Zehirli İskelet', 'Buz İskeleti', 'Alev İskeleti', 'Kan İskeleti'];
@@ -249,7 +277,7 @@ function hurt(p, amount) {
 function shoot(m, target) {
   const t = THROWS[m.kind];
   const time = 0.35 + dist(m, target) / t.speed;
-  shots.push({ x: target.x, z: target.z, time, dmg: m.dmg * t.power, radius: t.radius, dungeon: m.dungeon });
+  world.shots.push({ x: target.x, z: target.z, time, dmg: m.dmg * t.power, radius: t.radius, dungeon: m.dungeon });
   m.shootCd = t.every;
   m.cd = Math.max(m.cd, 0.8);
   m.ry = Math.atan2(target.x - m.x, target.z - m.z);
@@ -259,7 +287,7 @@ function shoot(m, target) {
 }
 
 function updateShots(dt) {
-  shots = shots.filter((s) => {
+  world.shots = world.shots.filter((s) => {
     s.time -= dt;
     if (s.time > 0) return true;
     for (const p of players.values()) {
@@ -316,7 +344,7 @@ function updateMonsters(dt) {
 // ---------- Döngü ----------
 const TICK = 1 / 15;
 const r1 = (n) => Math.round(n * 10) / 10;
-setInterval(() => {
+function tickRoom() {
   updateDungeon(TICK);
   updateMonsters(TICK);
   updateShots(TICK);
@@ -344,7 +372,22 @@ setInterval(() => {
       online: list.length,
     });
   }
+}
+setInterval(() => {
+  for (const room of rooms.values()) {
+    // Boş oda dondurulur; kod verilmiş oda 5 dakika boş kalırsa silinir
+    if (!room.players.size) {
+      room.empty += TICK;
+      if (room.code && room.empty > 300) rooms.delete(room.code);
+      continue;
+    }
+    room.empty = 0;
+    use(room);
+    tickRoom();
+  }
 }, TICK * 1000);
+
+createRoom('');
 
 // ---------- İstekler ----------
 function join(body) {
@@ -353,8 +396,20 @@ function join(body) {
   const name = String(body.name || '').replace(/[<>]/g, '').trim().slice(0, 16) || 'Kahraman';
   const key = `${String(body.uid || '').slice(0, 40)}|${name.toLocaleLowerCase('tr')}|${cls}`;
   // Aynı karakter tekrar girerse eskisini çıkar
-  for (const old of players.values()) if (old.key === key) { old.res?.end(); players.delete(old.id); }
-  if (players.size >= MAX_PLAYERS) return { error: 'Sunucu dolu, biraz sonra dene' };
+  for (const room of rooms.values()) {
+    for (const old of room.players.values()) if (old.key === key) { old.res?.end(); room.players.delete(old.id); }
+  }
+  if (allPlayers().length >= MAX_PLAYERS) return { error: 'Sunucu dolu, biraz sonra dene' };
+  const wanted = String(body.room || '').trim().toUpperCase();
+  let room;
+  if (wanted === 'YENI') {
+    if (rooms.size > MAX_ROOMS) return { error: 'Çok fazla oda açık, biraz sonra dene' };
+    room = createRoom(newCode());
+  } else {
+    room = rooms.get(wanted);
+    if (!room) return { error: 'Bu kodda bir oda yok' };
+  }
+  use(room);
   const s = Object.hasOwn(saves, key) ? saves[key] : restore(key, body.save) || {};
   const owned = Array.isArray(s.owned) ? s.owned.filter((id) => Object.hasOwn(OUTFITS, id)) : [];
   if (!owned.includes('baslangic')) owned.unshift('baslangic');
@@ -366,9 +421,10 @@ function join(body) {
   };
   toVillage(p);
   p.hp = maxHp(p);
+  p.room = room;
   players.set(p.id, p);
-  setTimeout(() => { if (!p.res) players.delete(p.id); }, 10000);
-  return { id: p.id, secret: p.secret };
+  setTimeout(() => { if (!p.res) room.players.delete(p.id); }, 10000);
+  return { id: p.id, secret: p.secret, room: room.code };
 }
 
 function act(p, b) {
@@ -425,18 +481,26 @@ const realFetch = window.fetch.bind(window);
 window.fetch = (url, options) => {
   if (url !== '/join' && url !== '/act') return realFetch(url, options);
   const body = JSON.parse(options.body);
-  const out = url === '/join' ? join(body) : players.has(body.id) ? act(players.get(body.id), body) : { error: 'Bağlantı koptu' };
+  let out;
+  if (url === '/join') out = join(body);
+  else {
+    const p = findPlayer(body.id);
+    out = p ? act(p, body) : { error: 'Bağlantı koptu' };
+  }
   return Promise.resolve({ json: () => Promise.resolve(out) });
 };
+const RealEventSource = window.EventSource;
 window.EventSource = class {
   constructor(url) {
-    const p = players.get(Number(new URL(url, location.href).searchParams.get('id')));
+    // Tam adres verilmişse (online oda) gerçek bağlantı kurulur
+    if (url.startsWith('http')) return new RealEventSource(url);
+    const p = findPlayer(Number(new URL(url, location.href).searchParams.get('id')));
     p.res = { write: (text) => this.onmessage?.({ data: text.slice(6) }), end() {} };
   }
   close() {}
 };
 // Uygulama kapatılırken son durum kaybolmasın
-addEventListener('pagehide', () => { for (const p of players.values()) store(p); flush(); });
+addEventListener('pagehide', () => { for (const p of allPlayers()) store(p); flush(); });
 
 // ---------- Kurulum ----------
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

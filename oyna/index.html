@@ -45,6 +45,14 @@
   .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 8px; }
   #toasts { position: fixed; left: 50%; top: 115px; transform: translateX(-50%); text-align: center; pointer-events: none; font-weight: bold; text-shadow: 2px 2px 0 #000; }
   #flash { position: fixed; inset: 0; background: radial-gradient(transparent 40%, #f00); opacity: 0; pointer-events: none; }
+  #modes { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  .mode { background: #3a3452; color: #fff; }
+  .mode.on { background: #5fd3ff; color: #08222e; }
+  #code { display: none; width: 190px; text-align: center; text-transform: uppercase; letter-spacing: 6px; font: bold 22px monospace; padding: 8px; border: 3px solid #241a00; user-select: text; }
+  #modehint { font-size: 12px; text-align: center; text-shadow: 2px 2px 0 #000; }
+  #roomline { display: none; }
+  #roomline b { color: #5fd3ff; letter-spacing: 2px; }
+  #invite { font-size: 11px; padding: 2px 8px; margin-left: 6px; }
   #screen { touch-action: none; }
   #touch { display: none; }
   .dokunmatik { -webkit-touch-callout: none; }
@@ -87,6 +95,13 @@
     <div class="card panel" data-cls="okcu"><canvas width="19" height="13"></canvas><b>Okçu</b>Ok ve yay · en uzak menzil, hızlı atış</div>
   </div>
   <input id="name" maxlength="16" placeholder="Karakterinin adı">
+  <div id="modes">
+    <button type="button" class="mode" data-mode="normal">Normal</button>
+    <button type="button" class="mode" data-mode="yeni">Oda Kur</button>
+    <button type="button" class="mode" data-mode="katil">Odaya Katıl</button>
+  </div>
+  <input id="code" maxlength="4" placeholder="ODA KODU" autocomplete="off" autocapitalize="characters">
+  <div id="modehint"></div>
   <button id="start">Oyuna Başla</button>
 </div>
 
@@ -97,6 +112,7 @@
     <div id="weapon"></div>
     <div>Kıyafet koruması: <b id="armor">%0</b></div>
     <div>Oyundaki kişi: <b id="online">1</b></div>
+    <div id="roomline">Oda: <b id="room"></b> <button id="invite">Davet et</button></div>
   </div>
   <div id="buttons">
     <button id="shopbtn">Market (B)</button>
