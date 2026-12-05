@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Köy ve Zindan — Pixel macera oyunu</title>
+<meta name="description" content="Savaşçı, büyücü ya da okçu seç; köyü koru, patronları yen, 50 seviyelik zindana in. Windows için ücretsiz indir.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="stil.css">
+</head>
+<body>
+
+<header>
+  <canvas id="koy" aria-hidden="true"></canvas>
+  <div class="baslik">
+    <h1>Köy ve Zindan</h1>
+    <p>Karakterini seç, köyden çık, patronları yen, zindanın 50. seviyesine in.</p>
+    <a class="indir" href="https://github.com/cinarcesss775-cell/K-y-ve-Zindan/releases/download/v1/KoyVeZindan.zip">Oyunu İndir</a>
+    <small>Windows için · ücretsiz · yaklaşık 37 MB</small>
+  </div>
+</header>
+
+<main>
+  <section>
+    <h2>Üç kahraman</h2>
+    <div class="kartlar">
+      <article><canvas class="kahraman" data-sinif="savasci" width="19" height="13"></canvas><h3>Savaşçı</h3><p>Kılıçla yakından dövüşür, önündeki herkese birden vurur. En çok can onda.</p></article>
+      <article><canvas class="kahraman" data-sinif="buyucu" width="19" height="13"></canvas><h3>Büyücü</h3><p>Asasıyla uzaktan büyü atar; büyü çarptığı yerde patlar.</p></article>
+      <article><canvas class="kahraman" data-sinif="okcu" width="19" height="13"></canvas><h3>Okçu</h3><p>En uzak menzil ve en hızlı atış. Uzakta kal, ok yağdır.</p></article>
+    </div>
+  </section>
+
+  <section>
+    <h2>Patronlar</h2>
+    <p class="not">Yerde kırmızı halka görürsen kaç!</p>
+    <div class="kartlar">
+      <article><canvas class="patron" data-tur="lord" data-atis="orb" width="96" height="56"></canvas><h3>Karanlık Lord</h3><p>Karanlık büyü topu fırlatır.</p></article>
+      <article><canvas class="patron" data-tur="ejderha" data-atis="fire" width="96" height="56"></canvas><h3>Alev Ejderhası</h3><p>Mor alev püskürtür.</p></article>
+      <article><canvas class="patron" data-tur="devgolem" data-atis="rock" width="96" height="56"></canvas><h3>Dağ Devi</h3><p>Havadan kocaman kaya atar.</p></article>
+    </div>
+  </section>
+
+  <section>
+    <h2>Altın kazan, güçlen</h2>
+    <p class="not">Yaratık kes, silahını yükselt, kıyafet al. İyi kıyafet daha az hasar demek.</p>
+    <div id="kiyafetler" class="kartlar dar"></div>
+  </section>
+
+  <section class="ikili">
+    <div class="kutu">
+      <h2>Zindan</h2>
+      <p>50 seviye. Her seviyede düşmanlar güçlenir, her 10 seviyede bir Zindan Efendisi bekler.</p>
+      <p>Her seviye <b>50 altın</b>, 50. seviyeyi bitirmek <b>500 altın</b>.</p>
+    </div>
+    <div class="kutu">
+      <h2>Arkadaşlarla</h2>
+      <p>Aynı Wi-Fi'da bir kişi oyunu açar; diğerleri ekranda yazan adresi tarayıcıya yazıp aynı köye katılır.</p>
+    </div>
+  </section>
+
+  <section class="ikili">
+    <div class="kutu">
+      <h2>Nasıl kurulur?</h2>
+      <ol>
+        <li>Oyunu indir.</li>
+        <li>Zip dosyasına sağ tıkla, <b>Tümünü ayıkla</b>.</li>
+        <li><b>KoyVeZindan.exe</b> dosyasına çift tıkla.</li>
+      </ol>
+      <p class="uyari">Uygulama imzasız olduğu için Windows "bilgisayarınız korundu" diyebilir. Dosyayı gönderene güveniyorsan <b>Ek bilgi → Yine de çalıştır</b>.</p>
+    </div>
+    <div class="kutu">
+      <h2>Tuşlar</h2>
+      <dl>
+        <dt>WASD / Oklar</dt><dd>Yürü</dd>
+        <dt>Sol tık / Boşluk</dt><dd>Saldır</dd>
+        <dt>B</dt><dd>Market</dd>
+        <dt>Z</dt><dd>Zindana gir / çık</dd>
+        <dt>F11</dt><dd>Tam ekran</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section class="son">
+    <h2>Hazır mısın?</h2>
+    <a class="indir" href="https://github.com/cinarcesss775-cell/K-y-ve-Zindan/releases/download/v1/KoyVeZindan.zip">Oyunu İndir</a>
+  </section>
+</main>
+
+<footer>Köy ve Zindan</footer>
+
+<script src="resimler.js"></script>
+<script src="site.js"></script>
+</body>
+</html>
