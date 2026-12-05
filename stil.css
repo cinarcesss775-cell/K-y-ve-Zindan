@@ -39,3 +39,12 @@ dt { color: #ffd45c; font-weight: bold; }
 
 .son { text-align: center; padding-bottom: 60px; }
 footer { padding: 18px; text-align: center; color: #7c7595; border-top: 3px solid #443c55; }
+
+.dugmeler { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.dugmeler .indir { width: min(320px, 100%); padding: 10px 12px; font-size: 18px; }
+.indir.android { background: #8ddf5a; }
+.indir.mac { background: #cfd6e6; }
+.indir.android:hover, .indir.mac:hover { filter: brightness(1.12); }
+.baslik small a { color: #ffd45c; }
+.kurulum .indir { margin-top: 16px; font-size: 17px; padding: 10px 18px; }
+header { min-height: 640px; max-height: 880px; }

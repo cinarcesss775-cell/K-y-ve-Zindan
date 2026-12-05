@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Köy ve Zindan</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#14121f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="simge-192.png">
+<link rel="icon" type="image/png" href="simge-192.png">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body { overflow: hidden; font-family: monospace; color: #fff; background: #111; }
+  #screen { display: block; image-rendering: pixelated; }
+  button { font: bold 14px monospace; padding: 8px 14px; border: 3px solid #241a00; background: #ffb703; color: #241a00; cursor: pointer; }
+  button:disabled { background: #666; color: #ccc; cursor: default; }
+  .panel { background: rgba(20, 18, 32, .9); border: 3px solid #e3b955; padding: 10px 14px; }
+  #menu { position: fixed; inset: 0; overflow: auto; display: flex; flex-direction: column; justify-content: safe center; align-items: center; gap: 16px; padding: 16px; background: #0008; }
+  #menu h1 { font-size: 34px; text-shadow: 3px 3px 0 #000; text-align: center; }
+  .cards { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; max-width: 760px; }
+  .card { width: 220px; cursor: pointer; text-align: center; font-size: 12px; border-color: #443c55; }
+  .card canvas { width: 190px; height: 130px; image-rendering: pixelated; display: block; margin: 0 auto 4px; }
+  .card b { display: block; font-size: 17px; margin-bottom: 4px; }
+  .card.on { border-color: #ffb703; background: #2c2646; }
+  #name { font: 16px monospace; padding: 9px 12px; border: 3px solid #241a00; user-select: text; }
+  #hud { display: none; }
+  #stats { position: fixed; left: 12px; top: 12px; width: 270px; line-height: 1.8; }
+  .bar { position: relative; height: 18px; background: #300; overflow: hidden; }
+  .bar i { position: absolute; inset: 0 auto 0 0; background: #e63946; }
+  .bar span { position: relative; display: block; text-align: center; font-size: 12px; line-height: 18px; }
+  #buttons { position: fixed; right: 12px; top: 12px; display: flex; gap: 8px; }
+  #help { position: fixed; left: 12px; bottom: 12px; font-size: 12px; line-height: 1.7; }
+  #boss { display: none; position: fixed; left: 50%; bottom: 90px; width: min(560px, 80vw); transform: translateX(-50%); text-align: center; }
+  #boss .bar { height: 22px; border: 3px solid #fff8; }
+  #boss .bar i { background: #b5179e; }
+  #bossname { font-weight: bold; font-size: 17px; text-shadow: 2px 2px 0 #000; }
+  #dungeon { display: none; position: fixed; left: 50%; top: 70px; transform: translateX(-50%); font-weight: bold; white-space: nowrap; }
+  #shop { display: none; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, 94vw); }
+  #shop { max-height: 92vh; overflow-y: auto; z-index: 5; }
+  .outfit canvas { width: 57px; height: 39px; image-rendering: pixelated; flex: none; }
+  .outfit span { flex: 1; font-size: 12px; }
+  .outfit button { font-size: 12px; padding: 5px 8px; white-space: nowrap; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 8px; }
+  #toasts { position: fixed; left: 50%; top: 115px; transform: translateX(-50%); text-align: center; pointer-events: none; font-weight: bold; text-shadow: 2px 2px 0 #000; }
+  #flash { position: fixed; inset: 0; background: radial-gradient(transparent 40%, #f00); opacity: 0; pointer-events: none; }
+  #screen { touch-action: none; }
+  #touch { display: none; }
+  .dokunmatik { -webkit-touch-callout: none; }
+  .dokunmatik button { touch-action: manipulation; }
+  .dokunmatik #touch { display: block; }
+  .dokunmatik #help { display: none; }
+  #stick { position: fixed; left: 18px; bottom: calc(22px + env(safe-area-inset-bottom)); width: 128px; height: 128px; border-radius: 50%; background: #0005; border: 3px solid #fff7; touch-action: none; display: flex; align-items: center; justify-content: center; }
+  #stick i { width: 56px; height: 56px; border-radius: 50%; background: #fffa; pointer-events: none; }
+  #hit { position: fixed; right: 20px; bottom: calc(34px + env(safe-area-inset-bottom)); width: 100px; height: 100px; border-radius: 50%; font-size: 17px; touch-action: none; opacity: .9; }
+  .dokunmatik #boss { bottom: calc(164px + env(safe-area-inset-bottom)); }
+  /* Dar veya basık ekranlar (telefon) */
+  @media (max-width: 600px), (max-height: 500px) {
+    #stats { left: 6px; top: 6px; width: 190px; padding: 6px 8px; font-size: 11px; line-height: 1.5; }
+    #stats .bar { height: 14px; }
+    #stats .bar span { line-height: 14px; font-size: 11px; }
+    #buttons { right: 6px; top: 6px; flex-direction: column; gap: 6px; }
+    #buttons button { font-size: 12px; padding: 6px 8px; }
+    #dungeon { top: 112px; font-size: 11px; padding: 5px 8px; }
+    #toasts { top: 150px; width: 90vw; font-size: 12px; }
+    #bossname { font-size: 13px; }
+    #menu { gap: 10px; padding: 10px; }
+    #menu h1 { font-size: 24px; }
+    .cards { flex-wrap: nowrap; gap: 6px; width: 100%; }
+    .card { flex: 1; min-width: 0; padding: 6px 4px; font-size: 0; }
+    .card canvas { width: 76px; height: 52px; max-width: 100%; }
+    .card b { font-size: 13px; margin: 0; }
+  }
+  #lost { display: none; position: fixed; inset: 0; background: #000c; align-items: center; justify-content: center; flex-direction: column; gap: 14px; }
+</style>
+</head>
+<body>
+<canvas id="screen"></canvas>
+<div id="flash"></div>
+
+<div id="menu">
+  <h1>Köy ve Zindan 2D</h1>
+  <div class="cards">
+    <div class="card panel on" data-cls="savasci"><canvas width="19" height="13"></canvas><b>Savaşçı</b>Kılıç · çok canlı, yakından önündeki herkese vurur</div>
+    <div class="card panel" data-cls="buyucu"><canvas width="19" height="13"></canvas><b>Büyücü</b>Asa · uzaktan patlayan büyü atar</div>
+    <div class="card panel" data-cls="okcu"><canvas width="19" height="13"></canvas><b>Okçu</b>Ok ve yay · en uzak menzil, hızlı atış</div>
+  </div>
+  <input id="name" maxlength="16" placeholder="Karakterinin adı">
+  <button id="start">Oyuna Başla</button>
+</div>
+
+<div id="hud">
+  <div id="stats" class="panel">
+    <div class="bar"><i id="hpfill"></i><span id="hptext"></span></div>
+    <div>Altın: <b id="gold">0</b></div>
+    <div id="weapon"></div>
+    <div>Kıyafet koruması: <b id="armor">%0</b></div>
+    <div>Oyundaki kişi: <b id="online">1</b></div>
+  </div>
+  <div id="buttons">
+    <button id="shopbtn">Market (B)</button>
+    <button id="dungeonbtn">Zindan (Z)</button>
+  </div>
+  <div id="help" class="panel">
+    WASD / ok tuşları: yürü<br>
+    Sol tık / Boşluk: saldır<br>
+    B: market · Z: zindana gir / çık
+  </div>
+  <div id="touch"><div id="stick"><i></i></div><button id="hit">Saldır</button></div>
+  <div id="dungeon" class="panel"></div>
+  <div id="boss"><div id="bossname"></div><div class="bar"><i id="bossfill"></i></div></div>
+  <div id="shop" class="panel">
+    <div class="row"><b>Market · Altın: <span id="shopgold"></span></b><button id="closeshop">Kapat</button></div>
+    <div class="row"><span id="upgradetext"></span><button id="upgrade"></button></div>
+    <div class="row"><b>Kıyafetler</b></div>
+    <div id="outfits"></div>
+  </div>
+</div>
+
+<div id="toasts"></div>
+<div id="lost"><b>Sunucuyla bağlantı koptu.</b><button onclick="location.reload()">Tekrar bağlan</button></div>
+
+<script type="module" src="yerel.js"></script>
+<script type="module" src="game.js"></script>
+</body>
+</html>
