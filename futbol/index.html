@@ -41,9 +41,13 @@
   #roomline { display: none; background: #111c; padding: 5px 9px; }
   #roomline b { color: #5fd3ff; letter-spacing: 2px; }
   #banner { position: fixed; left: 50%; top: 24%; transform: translate(-50%, -50%); font-size: clamp(26px, 6vw, 64px); font-weight: bold; text-shadow: 4px 4px 0 #000; white-space: nowrap; pointer-events: none; }
-  /* Sağ alttaki düğmeler */
-  #pad { position: fixed; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(2, 92px); gap: 8px; direction: rtl; }
-  #pad button { direction: ltr; width: 92px; height: 74px; border-radius: 18px; font-size: 15px; padding: 4px; opacity: .93; touch-action: none; }
+  /* Sağ alttaki yuvarlak düğmeler: Şut üstte, Ara Pas ortada, Pas altta, Sprint sağ altta */
+  #pad { --o: .68; position: fixed; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); width: calc(331px * var(--o)); height: calc(310px * var(--o)); pointer-events: none; }
+  #pad button { position: absolute; pointer-events: auto; border-radius: 50%; border: 3px solid #10200f; box-shadow: inset 0 0 0 5px #ffffff55; font-size: 15px; line-height: 1.15; padding: 4px; opacity: .92; touch-action: none; }
+  #bShot, #bSlide { width: calc(118px * var(--o)); height: calc(118px * var(--o)); right: calc(10px * var(--o)); bottom: calc(176px * var(--o)); }
+  #bThrough, #bSwitch { width: calc(118px * var(--o)); height: calc(118px * var(--o)); right: calc(141px * var(--o)); bottom: calc(142px * var(--o)); }
+  #bPass, #bCall { width: calc(116px * var(--o)); height: calc(116px * var(--o)); right: calc(173px * var(--o)); bottom: calc(13px * var(--o)); }
+  #bSprint { width: calc(134px * var(--o)); height: calc(134px * var(--o)); right: calc(12px * var(--o)); bottom: calc(14px * var(--o)); }
   #pad button small { display: block; font-size: 10px; opacity: .7; margin-top: 3px; }
   #pad button.down { filter: brightness(.7); }
   #bShot { background: #ff5d5d; }
@@ -62,8 +66,8 @@
     #map { width: 100px; height: 65px; top: 46px; }
     #score { font-size: 14px; top: 6px; }
     #score span { padding: 4px 8px; }
-    #pad { grid-template-columns: repeat(2, 70px); gap: 6px; }
-    #pad button { width: 70px; height: 56px; font-size: 12px; }
+    #pad { --o: .62; }
+    #pad button { font-size: 12px; }
     #corner { top: 46px; }
     #play { padding: 12px 60px; }
     #menu { gap: 9px; }
