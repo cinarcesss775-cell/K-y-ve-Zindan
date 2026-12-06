@@ -55,6 +55,8 @@ export function drawMonster(g, img, kind, a, time, x, y, sink) {
   } else if (kind === 'lord') {
     dy += Math.round(Math.sin(time * 2.5 + id) * 2) - 3;
     if (walking) dx += Math.sin(time * 6) * 1.5;
+  } else if (kind === 'ufo' || kind === 'goz' || kind === 'beyin') {
+    dy += Math.round(Math.sin(time * 2.2 + id) * 2) - 3;
   } else if (kind === 'ejderha' || kind === 'anka') {
     dy += Math.round(Math.sin(time * 3) * 2) - 2;
   } else if (kind === 'ahtapot') {
@@ -75,7 +77,7 @@ export function drawMonster(g, img, kind, a, time, x, y, sink) {
   g.translate(x + dx, y + 1 + dy + sink);
   g.scale((a.flip ? -1 : 1) * wide, tall);
 
-  const legged = !['kolay', 'lord', 'ejderha', 'anka', 'ahtapot'].includes(kind);
+  const legged = !['kolay', 'lord', 'ejderha', 'anka', 'ahtapot', 'ufo', 'goz', 'beyin', 'alien2'].includes(kind);
   const left = -Math.round(w / 2);
   if (!legged) {
     g.drawImage(picture, left, -h);

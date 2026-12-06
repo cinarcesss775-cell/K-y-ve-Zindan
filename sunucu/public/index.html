@@ -50,6 +50,16 @@
   #roomline b { color: #5fd3ff; letter-spacing: 2px; }
   #invite { font-size: 11px; padding: 2px 8px; margin-left: 6px; }
   #sailbtn { display: none; background: #5fd3ff; }
+  #usebtn { display: none; background: #8ddf5a; }
+  #spacebtn { display: none; background: #b98aff; }
+  #spaceshop, #mapbox { display: none; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, 94vw); max-height: 92vh; overflow-y: auto; z-index: 5; }
+  #mapbox { width: min(460px, 96vw); text-align: center; }
+  #map { width: 100%; max-width: 420px; height: auto; background: #123; image-rendering: pixelated; border: 2px solid #e3b955; margin-top: 8px; }
+  #maplegend { font-size: 11px; line-height: 1.5; text-align: left; margin-top: 6px; }
+  #launch { display: none; position: fixed; left: 50%; top: 30%; transform: translateX(-50%); font-size: 44px; font-weight: bold; text-shadow: 3px 3px 0 #000; pointer-events: none; text-align: center; }
+  #villagebox button { font-size: 12px; padding: 5px 8px; white-space: nowrap; }
+  #villagebox .note { flex: 1; }
+  .note { font-size: 11px; opacity: .85; margin-top: 6px; line-height: 1.4; }
   #screen { touch-action: none; }
   #touch { display: none; }
   .dokunmatik { -webkit-touch-callout: none; }
@@ -120,6 +130,9 @@
     <button id="shopbtn">Market (B)</button>
     <button id="dungeonbtn">Zindan (Z)</button>
     <button id="sailbtn">Gemiye bin (E)</button>
+    <button id="usebtn">Kullan (E)</button>
+    <button id="spacebtn">Uzay Marketi</button>
+    <button id="mapbtn" class="sound">Harita (H)</button>
     <button id="soundbtn" class="sound">Ses: Açık</button>
     <button id="musicbtn" class="sound">Müzik: Açık</button>
   </div>
@@ -127,7 +140,8 @@
     WASD / ok tuşları: yürü<br>
     Sol tık / Boşluk: saldır<br>
     B: market · Z: zindana gir / çık<br>
-    E: gemiye bin / in (liman doğuda)<br>
+    E: gemiye bin / in · maden · roket<br>
+    H: harita<br>
     M: ses · N: müzik
   </div>
   <div id="touch"><div id="stick"><i></i></div><button id="hit">Saldır</button></div>
@@ -138,9 +152,27 @@
     <div class="row"><span id="upgradetext"></span><button id="upgrade"></button></div>
     <div class="row"><b>Kıyafetler</b></div>
     <div id="outfits"></div>
-    <div class="row"><b>Gemiler (denizin ötesinde ada var)</b></div>
+    <div class="row"><b>Gemiler (denizin ötesinde adalar var)</b></div>
     <div id="ships"></div>
+    <div class="row"><b>Köy ve Ordu</b></div>
+    <div id="villagebox"></div>
   </div>
+  <div id="spaceshop" class="panel">
+    <div class="row"><b>Uzay Marketi · Altın: <span id="spacegold"></span></b><button id="closespace">Kapat</button></div>
+    <div class="row"><b>Astronot kıyafetleri</b></div>
+    <div id="suits"></div>
+    <div class="row"><b>Roketler</b></div>
+    <div id="rockets"></div>
+    <div class="row"><button id="placebtn">Roketi yere koy</button><button id="boardbtn">Rokete bin · Dünya'ya dön</button></div>
+    <div class="row"><span id="sbasetext" class="note"></span><button id="sbasebtn"></button></div>
+    <div class="note">Roketi yere koyduktan sonra yanına git ve "Rokete bin" de; Dünya'ya dönersin.</div>
+  </div>
+  <div id="mapbox" class="panel">
+    <div class="row"><b>Dünya haritası</b><button id="closemap">Kapat</button></div>
+    <canvas id="map" width="400" height="340"></canvas>
+    <div id="maplegend"></div>
+  </div>
+  <div id="launch"></div>
 </div>
 
 <div id="toasts"></div>

@@ -6,7 +6,13 @@ import { PX, DUNGEON, SPRITES, objects, torches, buildWorld, resolve, waterDepth
 import { K } from './pixel.js';
 import { touch, pad, release } from './dokunmatik.js';
 import { unlock, toggle, settings, play, music } from './ses.js';
-import { DOCKS, SHIPS, SHIP_DECK, ISLAND, shipById, shipSail, shipHull, pier, terrain } from './ada.js';
+import { DOCKS, SHIPS, SHIP_DECK, ISLAND, ISLANDS, shipById, shipSail, shipHull, pier, terrain } from './ada.js';
+import {
+  VILLAGES, VR, MINE_IN, MINE, SPACE, ROCKETS, SUITS, ARMY, FOUND_COST, SBASE_COST, DOOR, WX, WZ, MAP_BOSSES,
+  astroSprite, rocketSprite, domeBase, doorSprite, mineGround, moonGround,
+} from './genis.js';
+// Uzayda kahraman astronot kıyafetiyle çizilir
+const heroImg = (cls, wl, back, step, phase, outfit) => (String(outfit).startsWith('astro') ? astroSprite(cls, wl, back, step, phase, outfit) : heroSprite(cls, wl, back, step, phase, outfit));
 // Doğrudan ekran tuvaline, "scale" kat büyütülerek çizilir. Konumlar iri piksele değil
 // ekran pikseline yuvarlanır; böylece kamera yürürken titremez.
 const $ = (id) => document.getElementById(id);
@@ -15,7 +21,10 @@ const WEAPON = { savasci: 'Kılıç', buyucu: 'Asa', okcu: 'Ok ve Yay' };
 const NAMES = {
   kolay: ['Balçık (Kolay)', '#9dff9d'], orta: ['Goblin (Orta)', '#ffe066'],
   zor: ['Taş Golem (Zor)', '#ff8787'], zindan: ['İskelet', '#e8e2d0'], extra: ['', '#ff7ce8'],
+  koylu: ['Köylü', '#ff9a6a'], dost: ['Asker', '#8dff8d'],
+  ukolay: ['Uzaylı (Kolay)', '#9dff9d'], uorta: ['Uzaylı (Orta)', '#ffe066'], uzor: ['Uzaylı (Zor)', '#ff8787'],
 };
+const SEC_TINT = ['', '#c0302a', '#2aa84a', '#2a6ad0', '#8a2ad0'];
 
 const screen = $('screen'), ctx = screen.getContext('2d');
 const g = ctx;
@@ -185,8 +194,8 @@ let saveSlot = null;
 function onEvent(ev) {
   if (ev.t === 'save') return localStorage.setItem(saveSlot, JSON.stringify({ data: ev.data, sig: ev.sig }));
   if (ev.t === 'msg') {
-    if (ev.text.includes('BİTİRDİN')) play('zafer');
-    else if (ev.text.includes('tamam!')) play('seviye');
+    if (ev.text.includes('BİTİRDİN') || ev.text.includes('işgal')) play('zafer');
+    else if (ev.text.includes('tamam!') || ev.text.includes('bitti!')) play('seviye');
     else if (ev.text.startsWith('Öldün')) play('yenildin');
     else if (/\+\d+ altın/.test(ev.text)) play('altin');
     return toast(ev.text);
@@ -197,6 +206,7 @@ function onEvent(ev) {
     setTimeout(() => ($('flash').style.opacity = 0), 120);
     return;
   }
+  if (ev.t === 'launch') return play('roket');
   if (ev.t === 'dmg') play('vur');
   if (ev.t === 'dmg') return effects.push({ type: 'number', x: ev.x + Math.random() - 0.5, z: ev.z, n: ev.n, age: 0, life: 0.7 });
   if (ev.t === 'boss') {
@@ -217,6 +227,8 @@ function onEvent(ev) {
     if (ev.me.dungeon && !me.dungeon) play('zindan');
     if (ev.me.sailing !== me.sailing) play('gemi');
     if (ev.me.ships.length > me.ships.length) play('guclendir');
+    if (ev.me.vill.length > me.vill.length || (ev.me.home && !me.home)) play('zafer');
+    if (ev.dungeon?.door && !state?.dungeon?.door) play('kapi');
   }
   state = ev;
   me = ev.me;
@@ -275,16 +287,33 @@ function updateHud() {
   const d = state.dungeon;
   $('dungeon').style.display = d ? 'block' : 'none';
   if (d) {
-    $('dungeon').textContent = d.done ? `Zindan bitti! ${d.wait} sn sonra köye dönülüyor`
-      : `ZİNDAN  Seviye ${d.level} / 50` + (d.wait ? `  ·  ${d.wait} sn` : `  ·  kalan yaratık: ${state.monsters.length}`);
+    $('dungeon').textContent = d.door ? `BÖLÜM ${d.sec} / 5 BİTTİ! Kuzey duvardaki kapıdan geç ↑`
+      : d.done ? `Zindan bitti! ${d.wait} sn sonra köye dönülüyor`
+      : `ZİNDAN  Bölüm ${d.sec} / 5  ·  Seviye ${d.level} / 50` + (d.wait ? `  ·  ${d.wait} sn` : `  ·  kalan yaratık: ${state.monsters.length}`);
   }
   const boss = state.monsters.find((m) => m.tier === 'extra' && (d || Math.hypot(m.x - my.x, m.z - my.z) < 24));
   $('boss').style.display = boss ? 'block' : 'none';
-  music(boss ? 'patron' : d ? 'zindan' : me.sailing ? 'deniz' : my.x > 200 ? 'ada' : 'koy');
+  music(boss ? 'patron' : d ? 'zindan' : me.zone === 'space' ? 'uzay' : me.zone === 'mine' ? 'zindan' : me.sailing ? 'deniz' : me.isl >= 0 ? 'ada' : 'koy');
   // İskele yakınında gemi düğmesi çıkar
-  const dock = !d && DOCKS.find((k) => Math.hypot(my.x - (me.sailing ? k.boat.x : k.foot.x), my.z - (me.sailing ? k.boat.z : k.foot.z)) < (me.sailing ? 16 : 7));
+  const dock = !d && !me.zone && DOCKS.find((k) => (me.sailing || k.isl === me.isl) && Math.hypot(my.x - (me.sailing ? k.boat.x : k.foot.x), my.z - (me.sailing ? k.boat.z : k.foot.z)) < (me.sailing ? 16 : 7));
   $('sailbtn').style.display = dock ? 'block' : 'none';
   $('sailbtn').textContent = me.sailing ? 'Gemiden in (E)' : 'Gemiye bin (E)';
+  // Madene girme, roketle uçma
+  let use = '';
+  if (!d && !me.launch) {
+    if (me.zone === 'mine') use = Math.hypot(my.x - MINE.rocket.x, my.z - MINE.rocket.z) < 7 ? 'Rokete bin (E)' : Math.hypot(my.x - MINE.exit.x, my.z - MINE.exit.z) < 5 ? 'Madenden çık (E)' : '';
+    else if (me.zone === 'space') use = me.pad && Math.hypot(my.x - me.pad.x, my.z - me.pad.z) < 8 ? "Rokete bin · Dünya'ya dön (E)" : '';
+    else if (!me.sailing && me.isl < 0 && Math.hypot(my.x - MINE_IN.x, my.z - MINE_IN.z) < 9) use = 'Madene gir (E)';
+  }
+  $('usebtn').style.display = use ? 'block' : 'none';
+  $('usebtn').textContent = use;
+  $('spacebtn').style.display = me.zone === 'space' ? 'block' : 'none';
+  $('shopbtn').style.display = me.zone === 'space' ? 'none' : 'block';
+  $('dungeonbtn').style.display = me.zone && !me.dungeon ? 'none' : 'block';
+  $('launch').style.display = me.launch ? 'block' : 'none';
+  if (me.launch) $('launch').textContent = `🚀 ${me.launch}`;
+  if ($('spaceshop').style.display === 'block') renderSpace();
+  if ($('mapbox').style.display === 'block') drawMap();
   if (boss) {
     $('bossname').textContent = `${boss.name} — ${boss.hp} / ${boss.max}`;
     $('bossfill').style.width = (boss.hp / boss.max) * 100 + '%';
@@ -298,7 +327,148 @@ function renderShop() {
   $('upgrade').disabled = me.cost === null || me.gold < me.cost;
   renderOutfits();
   renderShips();
+  renderVillage();
 }
+// ---------- Köy ve ordu (market içinde) ----------
+const armyButtons = new Map();
+function renderVillage() {
+  const box = $('villagebox');
+  if (!box.firstChild) {
+    box.innerHTML = `<div class="note" id="vtext"></div>
+      <div class="row"><span id="vfoundtext" class="note"></span><button id="vfound"></button></div>
+      <div class="row"><span id="vuptext" class="note"></span><button id="vup"></button></div>
+      <div id="armyrows"></div>`;
+    $('vfound').onclick = (e) => { e.target.blur(); action({ t: 'found' }); };
+    $('vup').onclick = (e) => { e.target.blur(); action({ t: 'hup' }); };
+    for (const [id, u] of Object.entries(ARMY)) {
+      const row = document.createElement('div');
+      row.className = 'row outfit';
+      const picture = document.createElement('canvas');
+      picture.width = 19; picture.height = 13;
+      picture.getContext('2d').drawImage(heroSprite(id, 1, false, -1, 0, 'zumrut'), 0, 0);
+      const label = document.createElement('span');
+      const button = document.createElement('button');
+      button.onclick = () => { button.blur(); action({ t: 'army', item: id }); };
+      row.append(picture, label, button);
+      $('armyrows').append(row);
+      armyButtons.set(id, { label, button, name: u.name, price: u.price });
+    }
+  }
+  const total = me.army.savasci + me.army.okcu + me.army.buyucu;
+  $('vtext').textContent = `Köyün: ${me.home ? `Seviye ${me.hl}/5` : 'yok'} · İşgal ettiğin köy: ${me.vill.length}/10 · Ordu: ${total}/${me.cap}`;
+  $('vfoundtext').textContent = me.home ? 'Köyün kuruldu' : 'Bulunduğun yere köy kur. Köylerden, patron yuvalarından ve kıyıdan uzak, açık bir yer seç. Köy olmadan köyleri işgal edemez, ordu alamazsın.';
+  $('vfound').textContent = me.home ? 'Kuruldu' : `Köy kur (${FOUND_COST} altın)`;
+  $('vfound').disabled = !!me.home || me.gold < FOUND_COST;
+  $('vuptext').textContent = me.home ? `Gelişince ordu sınırı artar, askerler güçlenir, gelir artar` : 'Önce köyünü kur';
+  $('vup').textContent = me.hcost === null ? 'En yüksek seviye' : `Geliştir → Sv.${me.hl + 1} (${me.hcost} altın)`;
+  $('vup').disabled = !me.home || me.hcost === null || me.gold < me.hcost;
+  for (const [id, a] of armyButtons) {
+    a.label.textContent = `${a.name} · ${me.army[id]} kişi`;
+    const label = `${a.price} altın`;
+    if (a.button.textContent !== label) a.button.textContent = label;
+    a.button.disabled = !me.home || me.gold < a.price || total >= me.cap;
+  }
+}
+// ---------- Uzay Marketi ----------
+const suitButtons = new Map(), rocketButtons = new Map();
+function renderSpace() {
+  $('spacegold').textContent = me.gold;
+  if (!suitButtons.size) {
+    for (const s of SUITS) {
+      const row = document.createElement('div');
+      row.className = 'row outfit';
+      const picture = document.createElement('canvas');
+      picture.width = 19; picture.height = 14;
+      picture.getContext('2d').drawImage(astroSprite(myClass, 1, false, -1, 0, s.id), 0, 0);
+      const label = document.createElement('span');
+      label.textContent = `${s.name} · koruma %${Math.round(s.armor * 100)}`;
+      const button = document.createElement('button');
+      button.onclick = () => { button.blur(); action({ t: 'buysuit', item: s.id }); };
+      row.append(picture, label, button);
+      $('suits').append(row);
+      suitButtons.set(s.id, button);
+    }
+    for (const [id, r] of Object.entries(ROCKETS)) {
+      const row = document.createElement('div');
+      row.className = 'row outfit';
+      const picture = document.createElement('canvas');
+      picture.width = 20; picture.height = 44;
+      picture.style.height = '44px'; picture.style.width = '20px';
+      picture.getContext('2d').drawImage(rocketSprite(id), 0, 0);
+      const label = document.createElement('span');
+      label.textContent = `${r.name} · hız +${r.speed} · kalkış ${r.wait} sn`;
+      const button = document.createElement('button');
+      button.onclick = () => { button.blur(); action({ t: 'buyrocket', item: id }); };
+      row.append(picture, label, button);
+      $('rockets').append(row);
+      rocketButtons.set(id, button);
+    }
+  }
+  for (const s of SUITS) {
+    const button = suitButtons.get(s.id), owned = me.suits.includes(s.id), worn = me.suit === s.id;
+    const label = worn ? 'Giyiliyor' : owned ? 'Giy' : `${s.price} altın`;
+    if (button.textContent !== label) button.textContent = label;
+    button.disabled = worn || (!owned && me.gold < s.price);
+  }
+  for (const [id, r] of Object.entries(ROCKETS)) {
+    const button = rocketButtons.get(id), owned = me.rockets.includes(id), used = me.rocket === id;
+    const label = used ? 'Seçili' : owned ? 'Seç' : `${r.price} altın`;
+    if (button.textContent !== label) button.textContent = label;
+    button.disabled = used || (!owned && me.gold < r.price);
+  }
+  $('placebtn').textContent = me.pad ? 'Roketi al' : 'Roketi yere koy';
+  $('placebtn').disabled = !me.pad && !me.rocket;
+  const near = me.pad && Math.hypot(my.x - me.pad.x, my.z - me.pad.z) < 8;
+  $('boardbtn').disabled = !near;
+  $('sbasetext').textContent = me.sbase ? 'Uzay yerleşken kuruldu' : 'İstasyondan uzağa yerleşke kur: güvenli, gelir getirir';
+  $('sbasebtn').textContent = me.sbase ? 'Kuruldu' : `Yerleşke kur (${SBASE_COST} altın)`;
+  $('sbasebtn').disabled = !!me.sbase || me.gold < SBASE_COST;
+}
+function toggleSpaceShop() {
+  const open = $('spaceshop').style.display !== 'block';
+  $('spaceshop').style.display = open ? 'block' : 'none';
+  if (open && me) renderSpace();
+}
+$('spacebtn').onclick = (e) => { toggleSpaceShop(); e.target.blur(); };
+$('closespace').onclick = toggleSpaceShop;
+$('placebtn').onclick = (e) => { e.target.blur(); action({ t: 'place' }); };
+$('boardbtn').onclick = (e) => { e.target.blur(); action({ t: 'use' }); };
+$('sbasebtn').onclick = (e) => { e.target.blur(); action({ t: 'sfound' }); };
+$('usebtn').onclick = (e) => { e.target.blur(); action({ t: 'use' }); };
+
+// ---------- Harita ----------
+const THEME_COLOR = { orange: '#d9822b', ice: '#dff3fa', volcano: '#4a3a3a', jungle: '#2f8a3a' };
+function drawMap() {
+  const c = $('map').getContext('2d'), W = 400, H = 340, k = 0.5, X = (x) => (x + 340) * k, Z = (z) => (z + 340) * k;
+  c.imageSmoothingEnabled = false;
+  c.fillStyle = '#2f78a8'; c.fillRect(0, 0, W, H);
+  c.fillStyle = '#6a9a45'; c.fillRect(X(WX), Z(-WZ), (114 - WX) * k, WZ * 2 * k);
+  c.fillStyle = '#e3c681'; c.fillRect(X(108), Z(-WZ), 6 * k, WZ * 2 * k);
+  for (const s of ISLANDS) { c.fillStyle = THEME_COLOR[s.theme]; c.beginPath(); c.arc(X(s.x), Z(s.z), s.r * k, 0, 7); c.fill(); }
+  c.fillStyle = '#c6b594'; c.beginPath(); c.arc(X(0), Z(0), 22 * k, 0, 7); c.fill();
+  c.fillStyle = '#b5179e';
+  for (const [x, z] of MAP_BOSSES) c.fillRect(X(x) - 3, Z(z) - 3, 6, 6);
+  for (const v of VILLAGES) {
+    const owner = state.owners[v.id];
+    c.fillStyle = !owner ? '#9a9a9a' : state.me?.vill?.includes(v.id) ? '#3ddc6a' : '#e63946';
+    c.beginPath(); c.arc(X(v.x), Z(v.z), 5, 0, 7); c.fill();
+    c.fillStyle = '#fff'; c.font = '9px monospace'; c.textAlign = 'center';
+    c.fillText(v.name, X(v.x), Z(v.z) - 7);
+  }
+  c.fillStyle = '#ffd43b'; c.fillRect(X(MINE_IN.x) - 4, Z(MINE_IN.z) - 4, 8, 8);
+  c.fillStyle = '#fff'; c.font = '9px monospace'; c.fillText('MADEN', X(MINE_IN.x) - 14, Z(MINE_IN.z) + 14);
+  if (me.home) { c.fillStyle = '#5fd3ff'; c.fillRect(X(me.home.x) - 4, Z(me.home.z) - 4, 8, 8); c.fillStyle = '#fff'; c.fillText('KÖYÜM', X(me.home.x), Z(me.home.z) + 14); }
+  if (!me.zone && !me.dungeon && Math.floor(performance.now() / 400) % 2) { c.fillStyle = '#fff'; c.beginPath(); c.arc(X(my.x), Z(my.z), 4, 0, 7); c.fill(); c.strokeStyle = '#000'; c.stroke(); }
+  $('maplegend').innerHTML = '<span style="color:#9a9a9a">●</span> köy · <span style="color:#3ddc6a">●</span> senin işgalin · <span style="color:#e63946">●</span> başkasının · <span style="color:#b5179e">■</span> patron · <span style="color:#ffd43b">■</span> maden (sağ üst) · <span style="color:#5fd3ff">■</span> köyün'
+    + (me.dungeon ? '<br>Şu an zindandasın' : me.zone ? `<br>Şu an ${me.zone === 'space' ? 'uzaydasın' : 'madendesin'}` : '');
+}
+function toggleMap() {
+  const open = $('mapbox').style.display !== 'block';
+  $('mapbox').style.display = open ? 'block' : 'none';
+  if (open && me) drawMap();
+}
+$('mapbtn').onclick = (e) => { toggleMap(); e.target.blur(); };
+$('closemap').onclick = toggleMap;
 const shipButtons = new Map();
 function renderShips() {
   if (!shipButtons.size) {
@@ -388,10 +558,15 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'KeyZ') action({ t: 'dungeon' });
   if (e.code === 'KeyB') toggleShop();
-  if (e.code === 'KeyE') action({ t: 'sail' });
+  if (e.code === 'KeyE') action({ t: 'use' });
+  if (e.code === 'KeyH') toggleMap();
   if (e.code === 'KeyM') flip('ses');
   if (e.code === 'KeyN') flip('muzik');
-  if (e.code === 'Escape' && $('shop').style.display === 'block') toggleShop();
+  if (e.code === 'Escape') {
+    if ($('shop').style.display === 'block') toggleShop();
+    if ($('spaceshop').style.display === 'block') toggleSpaceShop();
+    if ($('mapbox').style.display === 'block') toggleMap();
+  }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); attackHeld = false; release(); });
@@ -414,10 +589,12 @@ function update(dt) {
   let f = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0);
   let s = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
   if (pad.x || pad.z) { s = pad.x; f = pad.z; }
+  if (me.launch) { f = 0; s = 0; }
   my.moving = f !== 0 || s !== 0;
   if (my.moving) {
     const len = Math.hypot(s, f);
-    const speed = me.sailing ? shipById(me.ship).speed : 8;
+    const bonus = me.zone === 'space' ? Math.max(0, ...me.rockets.map((id) => ROCKETS[id].speed)) : 0;
+    const speed = me.sailing ? shipById(me.ship).speed : 8 + bonus;
     my.x += (s / len) * speed * dt;
     my.z += (f / len) * speed * dt;
     my.heading = Math.atan2(s, f);
@@ -425,9 +602,15 @@ function update(dt) {
     if (me.dungeon) {
       my.x = Math.max(DUNGEON.x - DUNGEON.r, Math.min(DUNGEON.x + DUNGEON.r, my.x));
       my.z = Math.max(DUNGEON.z - DUNGEON.r, Math.min(DUNGEON.z + DUNGEON.r, my.z));
+    } else if (me.zone === 'mine') {
+      my.x = Math.max(MINE.x - MINE.hw + 1, Math.min(MINE.x + MINE.hw - 1, my.x));
+      my.z = Math.max(MINE.z - MINE.hd + 1, Math.min(MINE.z + MINE.hd - 1, my.z));
+    } else if (me.zone === 'space') {
+      const far = Math.hypot(my.x - SPACE.x, my.z - SPACE.z), max = SPACE.r - 3;
+      if (far > max) { my.x = SPACE.x + (my.x - SPACE.x) * max / far; my.z = SPACE.z + (my.z - SPACE.z) * max / far; }
     } else {
-      const solid = me.sailing ? my : resolve(Math.max(-112, my.x), Math.max(-112, Math.min(112, my.z)));
-      const free = terrain(solid.x, solid.z, me.sailing);
+      const solid = me.sailing ? my : resolve(Math.max(WX, my.x), Math.max(-WZ, Math.min(WZ, my.z)));
+      const free = terrain(solid.x, solid.z, me.sailing, me.isl);
       my.x = free.x;
       my.z = free.z;
     }
@@ -442,6 +625,7 @@ function update(dt) {
     play(myClass);
     let best = 22;
     for (const m of state.monsters) {
+      if (m.ally || m.nt) continue;
       const d = Math.hypot(m.x - my.x, m.z - my.z);
       if (d < best) { best = d; my.heading = Math.atan2(m.x - my.x, m.z - my.z); }
     }
@@ -524,12 +708,16 @@ function seaDraw(time) {
       g.fillRect(x + 2, y - 1, 2, 1);
     }
   }
-  const half = world.island.width / 2;
-  g.drawImage(world.island, sx(ISLAND.x) - half, sy(ISLAND.z) - half);
+  ISLANDS.forEach((s, i) => {
+    const img = i ? world.islands[i] : world.island, half = img.width / 2;
+    if (sx(s.x) + half < 0 || sx(s.x) - half > viewW || sy(s.z) + half < 0 || sy(s.z) - half > viewH) return;
+    g.drawImage(img, sx(s.x) - half, sy(s.z) - half);
+  });
   drawPiers();
 }
 function drawPiers() {
   for (const dock of DOCKS) {
+    if (dock.nopier) continue;
     const img = pier(Math.round((dock.to - dock.from) * P));
     g.drawImage(img, sx(dock.from), sy(dock.foot.z) - 7);
   }
@@ -540,7 +728,7 @@ function heroDraw(a, cls, wl, time, outfit) {
   const sink = me.dungeon ? 0 : Math.round(waterDepth(a.x, a.z) / 4);
   const phase = attackPhase(a.attack);
   const step = a.moving ? Math.floor(time * 8) % 4 : !phase && Math.floor(time * 1.6) % 2 ? -2 : -1;
-  const img = heroSprite(cls, wl, a.back, step, phase, outfit);
+  const img = heroImg(cls, wl, a.back, step, phase, outfit);
   // Vururken hedefe doğru atılır (yakıncı) ya da geri teper (menzilli)
   const push = [0, -1, cls === 'savasci' ? 2 : -1, 0][phase];
   const heading = a === my ? my.heading : a.data.ry;
@@ -551,23 +739,125 @@ function heroDraw(a, cls, wl, time, outfit) {
   if (sink) { g.fillStyle = '#cdeefa'; g.fillRect(x - 4, y, 8, 1); }
 }
 
+// Dünya zemini: sonsuz çimen + eski bölge + köy zeminleri + deniz
+let grassPattern = null;
+function worldGround(time) {
+  grassPattern = grassPattern || g.createPattern(world.grass, 'repeat');
+  g.save();
+  g.translate(-camX, -camY);
+  g.fillStyle = grassPattern;
+  g.fillRect(camX, camY, viewW + 1, viewH + 1);
+  g.restore();
+  // Dünyanın dışı karanlık kalır
+  g.fillStyle = '#26331a';
+  const l = sx(WX), t = sy(-WZ), b = sy(WZ);
+  if (l > 0) g.fillRect(0, 0, l, viewH + 1);
+  if (t > 0) g.fillRect(0, 0, viewW + 1, t);
+  if (b < viewH) g.fillRect(0, b, viewW + 1, viewH - b + 1);
+  // Doğu kıyısı: eski zeminin dışında kalan kısımlar için
+  g.fillStyle = '#e3c681';
+  g.fillRect(sx(108), 0, Math.round(6 * P), viewH + 1);
+  g.fillStyle = '#2f78a8';
+  g.fillRect(sx(114), 0, viewW + 1, viewH + 1);
+  g.drawImage(world.ground, sx(world.groundOrigin), sy(world.groundOrigin));
+  const vg = world.villageGround, hw = vg.width / 2, hh = vg.height / 2;
+  const disc = (x, z) => { if (sx(x) > -hw && sx(x) < viewW + hw && sy(z) > -hh && sy(z) < viewH + hh) g.drawImage(vg, sx(x) - hw, sy(z) - hh); };
+  for (const v of VILLAGES) disc(v.x, v.z);
+  if (state) for (const h of state.homes) disc(h.x, h.z);
+  seaDraw(time);
+}
+// Uzay: yıldızlar ve ay yüzeyi
+function spaceDraw(time) {
+  const step = 26;
+  for (let row = Math.floor(camY / step) - 1; row * step < camY + viewH; row++) {
+    for (let col = Math.floor(camX / step) - 1; col * step < camX + viewW; col++) {
+      const h = (Math.imul(col, 73856093) ^ Math.imul(row, 19349663)) >>> 0;
+      if (h % 3) continue;
+      const x = col * step + ((h >> 3) % step) - camX, y = row * step + ((h >> 9) % step) - camY;
+      g.fillStyle = Math.sin(time * 2 + (h % 7)) > 0.3 ? '#ffffff' : '#8a93c8';
+      g.fillRect(Math.round(x), Math.round(y), 1 + ((h >> 5) % 9 === 0), 1 + ((h >> 5) % 9 === 0));
+    }
+  }
+  // Gökyüzünde küçük Dünya
+  const ex = viewW * 0.14, ey = viewH * 0.2;
+  g.fillStyle = '#2f78a8'; g.beginPath(); g.arc(ex, ey, 14, 0, 7); g.fill();
+  g.fillStyle = '#4f9a3a'; g.fillRect(ex - 8, ey - 6, 7, 5); g.fillRect(ex + 1, ey + 1, 8, 5); g.fillRect(ex - 3, ey + 7, 5, 3);
+  const img = moonGround(), half = img.width / 2;
+  g.drawImage(img, sx(SPACE.x) - half, sy(SPACE.z) - half);
+}
+// Köy bayrakları ve oyuncuların kendi köyleri
+function addWorldExtras(list, time) {
+  if (!state) return;
+  const flag = (x, z, color) => list.push({ z: z + 1, draw: () => {
+    const X = sx(x), Y = sy(z);
+    g.fillStyle = '#4a3220'; g.fillRect(X, Y - 20, 1, 20);
+    g.fillStyle = color; g.fillRect(X + 1, Y - 20, 8 + (Math.floor(time * 4) % 2), 5); g.fillRect(X + 1, Y - 15, 6, 1);
+  } });
+  for (const v of VILLAGES) if (state.owners[v.id]) flag(v.x, v.z + 6, me.vill.includes(v.id) ? '#3ddc6a' : '#e63946');
+  for (const h of state.homes) {
+    if (Math.hypot(h.x - my.x, h.z - my.z) > 90) continue;
+    const mine = me.home && h.x === me.home.x && h.z === me.home.z, n = Math.min(8, 3 + h.hl);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + 0.5;
+      if (Math.cos(a) > 0.8) continue; // giriş güneyde
+      const x = h.x + Math.sin(a) * 13, z = h.z + Math.cos(a) * 13 + 1.7;
+      list.push({ z, draw: () => sprite(SPRITES.house(i), sx(x), sy(z)) });
+    }
+    list.push({ z: h.z + 3, draw: () => sprite(SPRITES.fountain(), sx(h.x + 1), sy(h.z + 3)) });
+    if (h.hl >= 2) list.push({ z: h.z - 3, draw: () => sprite(SPRITES.tower(), sx(h.x - 8), sy(h.z - 3)) });
+    if (h.hl >= 3) list.push({ z: h.z - 8, draw: () => sprite(SPRITES.keep(), sx(h.x + 7), sy(h.z - 8)) });
+    flag(h.x - 3, h.z + 5, mine ? '#5fd3ff' : '#f2c14e');
+  }
+}
+
 function draw(time) {
   // Kamera tam ekran pikseline oturur; karakter ekranda hiç kıpırdamaz
   camX = (Math.round(my.x * P * scale) - Math.floor(screen.width / 2)) / scale;
   camY = (Math.round(my.z * P * scale) - Math.floor(screen.height / 2)) / scale - 3;
   g.setTransform(scale, 0, 0, scale, 0, 0);
   g.imageSmoothingEnabled = false;
-  g.fillStyle = me?.dungeon ? '#14101c' : '#4f7632';
-  g.fillRect(0, 0, viewW + 1, viewH + 1);
+  const zone = me?.zone || '';
   const inDungeon = me?.dungeon;
-  if (inDungeon) g.drawImage(world.dungeon, sx(DUNGEON.x) - Math.round(320 / K), sy(DUNGEON.z) - Math.round(320 / K));
-  else {
-    g.drawImage(world.ground, sx(world.groundOrigin), sy(world.groundOrigin));
-    seaDraw(time);
+  g.fillStyle = inDungeon ? '#14101c' : zone === 'space' ? '#04050c' : zone === 'mine' ? '#1b1512' : '#4f7632';
+  g.fillRect(0, 0, viewW + 1, viewH + 1);
+  if (inDungeon) {
+    g.drawImage(world.dungeon, sx(DUNGEON.x) - Math.round(320 / K), sy(DUNGEON.z) - Math.round(320 / K));
+    const tint = SEC_TINT[(state?.dungeon?.sec || 1) - 1];
+    if (tint) {
+      g.globalAlpha = 0.2;
+      g.fillStyle = tint;
+      g.fillRect(sx(DUNGEON.x) - 108, sy(DUNGEON.z) - 108, 216, 216);
+      g.globalAlpha = 1;
+    }
+  } else if (zone === 'mine') {
+    const img = mineGround();
+    g.drawImage(img, sx(MINE.x) - Math.round(img.width / 2), sy(MINE.z) - Math.round(img.height / 2));
+  } else if (zone === 'space') {
+    spaceDraw(time);
+  } else {
+    worldGround(time);
   }
 
   // Her şey ayak noktasına göre sıralanıp arkadan öne çizilir
   const list = [];
+  if (!zone && !inDungeon) addWorldExtras(list, time);
+  if (zone === 'mine') {
+    const r = MINE.rocket;
+    list.push({ z: r.z, draw: () => sprite(rocketSprite('maden'), sx(r.x), sy(r.z) + 2) });
+  }
+  if (zone === 'space' && state) {
+    list.push({ z: SPACE.z - 6, draw: () => sprite(domeBase(true), sx(SPACE.x), sy(SPACE.z - 6)) });
+    for (const b of state.bases) list.push({ z: b.z, draw: () => sprite(domeBase(false), sx(b.x), sy(b.z)) });
+    for (const p of state.pads) list.push({ z: p.z, draw: () => sprite(rocketSprite(p.id), sx(p.x), sy(p.z) + 2) });
+  }
+  if (inDungeon && state?.dungeon?.door) {
+    const pulse = Math.floor(time * 4) % 2;
+    list.push({ z: DOOR.z, draw: () => {
+      g.fillStyle = pulse ? '#b98aff55' : '#7a3ff255';
+      g.fillRect(sx(DOOR.x) - 22, sy(DOOR.z) - 12, 44, 18);
+      sprite(doorSprite(), sx(DOOR.x), sy(DOOR.z) + 4);
+    } });
+  }
   for (const o of objects) {
     const x = sx(o.x), y = sy(o.z);
     if (x < -20 || x > viewW + 20 || y < -4 || y > viewH + 44) continue;
@@ -577,7 +867,7 @@ function draw(time) {
     for (const t of torches) list.push({ z: t.z, draw: () => sprite(SPRITES.torch(Math.floor(time * 8 + t.x) % 2), sx(t.x), sy(t.z)) });
   }
   if (session && me) {
-    list.push({ z: my.z, draw: () => (me.sailing ? shipDraw(my, me.ship, myClass, me.wl, time, me.outfit) : heroDraw(my, myClass, me.wl, time, me.outfit)) });
+    list.push({ z: my.z, draw: () => (me.sailing ? shipDraw(my, me.ship, myClass, me.wl, time, me.outfit) : heroDraw(my, myClass, me.wl, time, zone === 'space' ? me.suit : me.outfit)) });
     for (const a of actors.values()) {
       const d = a.data;
       if (d.cls) {
@@ -587,7 +877,7 @@ function draw(time) {
       list.push({
         z: a.z,
         draw: () => {
-          const floating = ['lord', 'iskelet', 'ejderha', 'anka', 'ahtapot'].includes(d.kind);
+          const floating = ['lord', 'iskelet', 'ejderha', 'anka', 'ahtapot', 'ufo', 'goz', 'beyin', 'alien2'].includes(d.kind);
           const speed = d.kind === 'ejderha' ? (a.walk > 0 ? 5 : 2.5) : a.walk > 0 ? 6 : 2;
           const img = tinted(monsterSprite(d.kind, Math.floor(time * speed + d.id) % 2), d.rank);
           const sink = inDungeon || floating ? 0 : Math.round(Math.min(waterDepth(a.x, a.z), d.kind === 'kolay' ? 5 : 9) / K);
@@ -657,16 +947,34 @@ function bar(x, y, ratio) {
 }
 function labels() {
   if (!session || !me) return;
-  if (!me.dungeon) {
-    const place = (value, x, z, up) => text(value, sx(x) * scale, (sy(z) - up) * scale, '#ffe9a8', 12);
+  const place = (value, x, z, up, color = '#ffe9a8') => text(value, sx(x) * scale, (sy(z) - up) * scale, color, 12);
+  if (me.zone === 'mine') {
+    place('ESKİ ROKET', MINE.rocket.x, MINE.rocket.z, 46, '#b8f0ff');
+    place('ÇIKIŞ', MINE.exit.x, MINE.exit.z, 4);
+  } else if (me.zone === 'space') {
+    place('UZAY İSTASYONU', SPACE.x, SPACE.z - 6, 38, '#b8f0ff');
+    for (const b of state.bases) place('Uzay yerleşkesi', b.x, b.z, 32, '#b8f0ff');
+    for (const p of state.pads) place(ROCKETS[p.id]?.name || 'Roket', p.x, p.z, 48, '#ffe9a8');
+  } else if (!me.dungeon) {
     place('LİMAN →', 22, -20, 17);
     for (const dock of DOCKS) place(dock.name, dock.foot.x, dock.foot.z, 20);
+    place('MADEN ↑', MINE_IN.x, MINE_IN.z, 62, '#ffd43b');
+    for (const v of VILLAGES) {
+      if (Math.hypot(v.x - my.x, v.z - my.z) > 120) continue;
+      const owner = state.owners[v.id];
+      place(owner ? `${v.name} (${owner})` : `${v.name} · Sv.${v.lv}`, v.x, v.z, 16, !owner ? '#ffe9a8' : me.vill.includes(v.id) ? '#8dff8d' : '#ff9a9a');
+    }
+    for (const h of state.homes) if (Math.hypot(h.x - my.x, h.z - my.z) < 120) place(`${h.name}'in köyü · Sv.${h.hl}`, h.x, h.z, 16, '#8fe3ff');
   }
   for (const a of actors.values()) {
     const d = a.data;
     const x = sx(a.x) * scale, y = (sy(a.z) - (d.cls ? (d.ship ? 11 + SHIP_DECK[d.ship] * 2 : 11) : (a.height || 8) + 1)) * scale;
     if (x < -50 || x > screen.width + 50 || y < -30 || y > screen.height + 30) continue;
-    if (d.cls) {
+    if (d.cls && d.tier) {
+      // Köylüler ve askerler
+      text(d.name, x, y - 8, d.ally ? '#8dff8d' : d.nt ? '#ffe9a8' : '#ff9a6a', 11);
+      if (d.hp < d.max || d.ally) bar(x, y - 4, d.hp / d.max);
+    } else if (d.cls) {
       text(d.name, x, y - 8, '#fff');
       bar(x, y - 4, d.hp / d.max);
     } else {

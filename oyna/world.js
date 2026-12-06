@@ -1,6 +1,7 @@
 // Pixel dünya: zemin, köy, orman, nehir, extra zor bölgeleri, zindan, çarpışmalar
 import { Art, cached, random, pixelate } from './pixel.js';
-import { ISLAND, DOCKS, paintIsland, palm, sign } from './ada.js';
+import { ISLAND, ISLANDS, DOCKS, paintIsland, palm, sign } from './ada.js';
+import { VILLAGES, WX, WZ, MINE_IN, FAR_BOSSES, ISLAND_LAIRS, mineEntrance, grassTile, villageGround, islandImage } from './genis.js';
 
 export const PX = 10; // 1 oyun birimi = 10 piksel
 export const DUNGEON = { x: 600, z: 0, r: 26.5 };
@@ -55,7 +56,7 @@ const riverDistance = (x, z) => {
   return Math.sqrt(best);
 };
 // Karakterin kaç piksel batacağı
-export const waterDepth = (x, z) => (x > 300 ? 0 : Math.max(0, Math.min(9, (3.4 - riverDistance(x, z)) * 7)));
+export const waterDepth = (x, z) => (x > 140 ? 0 : Math.max(0, Math.min(9, (3.4 - riverDistance(x, z)) * 7)));
 
 // ---------- Nesne resimleri (alt orta noktadan yerleştirilir) ----------
 const art = {
@@ -343,6 +344,91 @@ function layoutLairs() {
   for (const [x, z] of [[-108, 88], [-103, 80], [-78, 104], [-92, 111]]) { put(SPRITES.scaffold(), x, z + 1); rect(x, z, 4.2, 1.6); }
 }
 
+// ---------- Büyük dünya: köyler, uzak orman, maden, yeni adalar ----------
+function layoutVillages() {
+  const noise = random(612);
+  for (const v of VILLAGES) {
+    const door = Math.atan2(-v.x, -v.z); // girişi dünyanın ortasına bakar
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      if (Math.cos(a - door) > Math.cos(0.5)) continue;
+      const x = v.x + Math.sin(a) * 16, z = v.z + Math.cos(a) * 16;
+      put(SPRITES.house(i + v.id), x, z + 1.7);
+      rect(x, z, 6.4, 3.4);
+    }
+    put(SPRITES.fountain(), v.x + 1, v.z + 3); circle(v.x + 1, v.z + 1.7, 2.7);
+    if (v.lv >= 3) { put(SPRITES.tower(), v.x - 9, v.z - 3); circle(v.x - 9, v.z - 4, 1.2); }
+    if (v.lv >= 6) { put(SPRITES.keep(), v.x + 8, v.z - 9); rect(v.x + 8, v.z - 10.5, 4.2, 3); }
+    for (let i = 0; i < 7; i++) {
+      const a = noise() * 6.283, r = 6 + noise() * 7, x = v.x + Math.cos(a) * r, z = v.z + Math.sin(a) * r;
+      put(SPRITES.barrel(), x, z + 0.3); circle(x, z, 0.45);
+    }
+    for (let i = 0; i < 90; i++) {
+      const a = (i / 90) * Math.PI * 2;
+      if (Math.cos(a - door) > Math.cos(0.3) || Math.cos(a - door - Math.PI) > Math.cos(0.3)) continue;
+      const x = v.x + Math.sin(a) * 23, z = v.z + Math.cos(a) * 23;
+      put(SPRITES.fence(), x, z + 0.4); circle(x, z, 0.65);
+    }
+    put(sign(), v.x + Math.sin(door) * 24, v.z + Math.cos(door) * 24 + 2);
+    if (v.lv >= 5) for (const s of [-1, 1]) put(SPRITES.torch(s > 0 ? 1 : 0), v.x + Math.sin(door) * 24 + s * 3, v.z + Math.cos(door) * 24 + 3);
+  }
+}
+
+function layoutFar() {
+  const noise = random(2027), bet = (a, b) => a + noise() * (b - a);
+  const free = (x, z) => {
+    if (x > 104 || x < WX + 2 || Math.abs(z) > WZ - 2) return false;
+    if (Math.abs(x) <= 122 && Math.abs(z) <= 122) return false; // eski bölgenin ormanı ayrı yapılmıştı
+    if (VILLAGES.some((v) => Math.hypot(x - v.x, z - v.z) < 34)) return false;
+    if (FAR_BOSSES.some((b) => Math.hypot(x - b.x, z - b.z) < 26)) return false;
+    return Math.hypot(x - MINE_IN.x, z - MINE_IN.z) > 20;
+  };
+  for (let i = 0; i < 900; i++) {
+    const cx = bet(WX, 104), cz = bet(-WZ, WZ);
+    for (let j = 0; j < 5; j++) {
+      const x = cx + bet(-8, 8), z = cz + bet(-8, 8);
+      if (!free(x, z)) continue;
+      put(SPRITES.tree(Math.floor(noise() * 3)), x, z);
+      circle(x, z - 0.3, 0.5);
+    }
+  }
+  for (let i = 0; i < 4200; i++) {
+    const x = bet(WX, 104), z = bet(-WZ, WZ);
+    if (!free(x, z)) continue;
+    if (i % 6 === 0) { put(SPRITES.rock(i % 2), x, z); circle(x, z - 0.5, 0.75); }
+    else put(SPRITES.bush(), x, z);
+  }
+  // Uzak patronların etrafında taş halkası
+  FAR_BOSSES.forEach((b, k) => around(b.x, b.z, 30, 17, (x, z, i) => {
+    if (k % 2) { put(SPRITES.crystalRock(i % 3 === 0 ? 1 : 0), x, z + 1.2); circle(x, z, 1.6); }
+    else { put(SPRITES.rock(1 + (i % 2)), x, z); circle(x, z - 0.5, 0.75); }
+  }));
+  // Maden girişi
+  put(mineEntrance(), MINE_IN.x, MINE_IN.z); rect(MINE_IN.x, MINE_IN.z - 3, 12, 4);
+  put(sign(), MINE_IN.x - 12, MINE_IN.z + 6);
+  for (const s of [-1, 1]) put(SPRITES.torch(s > 0 ? 1 : 0), MINE_IN.x + s * 11, MINE_IN.z + 2);
+}
+
+function layoutIslands() {
+  const noise = random(333);
+  ISLANDS.slice(1).forEach((s, k) => {
+    for (let i = 0; i < 260; i++) {
+      const t = noise() * 6.283, d = Math.sqrt(noise()) * (s.r - 4);
+      const x = s.x + Math.cos(t) * d, z = s.z + Math.sin(t) * d;
+      if (ISLAND_LAIRS.some(([a, b]) => Math.hypot(x - a, z - b) < 12) || (x < s.x - s.r + 22 && Math.abs(z - s.z) < 6)) continue;
+      if (s.theme === 'ice') {
+        if (i % 4 === 0) { put(SPRITES.crystalRock(i % 8 === 0 ? 1 : 0), x, z + 1); circle(x, z, 1.4); }
+        else if (i % 7 === 0) { put(SPRITES.rock(1), x, z); circle(x, z - 0.5, 0.75); }
+      } else if (s.theme === 'volcano') {
+        if (i % 4 === 0) { put(SPRITES.rock(3), x, z); circle(x, z - 0.5, 0.75); }
+        else if (i % 9 === 0) { put(SPRITES.crystalRock(0), x, z + 1); circle(x, z, 1.4); }
+      } else if (i % 3 === 0) { put(SPRITES.tree(i % 3), x, z); circle(x, z - 0.3, 0.5); }
+      else if (i % 5 === 1) { put(palm(i % 2), x, z); circle(x, z - 0.3, 0.5); }
+      else if (i % 2) put(SPRITES.bush(0), x, z);
+    }
+  });
+}
+
 function layoutDungeon() {
   const { x, z } = DUNGEON;
   for (const p of [-21, -7, 7, 21]) {
@@ -455,6 +541,13 @@ export function buildWorld() {
   layoutLairs();
   layoutDungeon();
   layoutSea();
+  layoutVillages();
+  layoutFar();
+  layoutIslands();
   objects.sort((a, b) => a.z - b.z);
-  return { ground: pixelate(paintWorld()), groundOrigin: -120, dungeon: pixelate(paintDungeon()), island: pixelate(paintIsland(random(77))) };
+  return {
+    ground: pixelate(paintWorld()), groundOrigin: -120, dungeon: pixelate(paintDungeon()), island: pixelate(paintIsland(random(77))),
+    grass: grassTile(), villageGround: villageGround(),
+    islands: ISLANDS.map((s, i) => (i ? islandImage(i, s.theme, s.r) : null)),
+  };
 }

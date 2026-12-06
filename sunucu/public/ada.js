@@ -2,11 +2,20 @@
 import { Art, cached } from './pixel.js';
 
 export const SEA_START = 114; // anakaranın kıyısı
-export const ISLAND = { x: 300, z: 0, r: 52 };
+// Adalar (sunucudakiyle aynı olmalı). İlki turuncu ada; diğerleri sonradan eklendi.
+export const ISLANDS = [
+  { x: 300, z: 0, r: 52, theme: 'orange', name: 'Turuncu Ada' },
+  { x: 260, z: -230, r: 44, theme: 'ice', name: 'Buz Adası' },
+  { x: 320, z: 225, r: 44, theme: 'volcano', name: 'Volkan Adası' },
+  { x: 190, z: 140, r: 38, theme: 'jungle', name: 'Zümrüt Adası' },
+];
+export const ISLAND = ISLANDS[0];
 // foot: iskelede durulan yer, boat: geminin yanaştığı yer (sunucudakiyle aynı olmalı)
+// isl: dock hangi adada (-1 anakara)
 export const DOCKS = [
-  { name: 'LİMAN', foot: { x: 119, z: -10 }, boat: { x: 128, z: -10 }, from: 108, to: 123 },
-  { name: 'ADA İSKELESİ', foot: { x: 242, z: 0 }, boat: { x: 233, z: 0 }, from: 238, to: 251 },
+  { name: 'LİMAN', foot: { x: 119, z: -10 }, boat: { x: 128, z: -10 }, from: 108, to: 123, isl: -1 },
+  { name: 'ADA İSKELESİ', foot: { x: 242, z: 0 }, boat: { x: 233, z: 0 }, from: 238, to: 251, isl: 0 },
+  ...ISLANDS.slice(1).map((s, i) => ({ name: s.name.toLocaleUpperCase('tr'), foot: { x: s.x - s.r + 5, z: s.z }, boat: { x: s.x - s.r - 7, z: s.z }, isl: i + 1, nopier: true })),
 ];
 export const SHIPS = [
   { id: 'sandal', name: 'Sandal', price: 100, speed: 11 },
@@ -16,24 +25,36 @@ export const SHIPS = [
 export const shipById = (id) => SHIPS.find((s) => s.id === id) || SHIPS[0];
 
 // Yürürken karadan / iskeleden, yelken açmışken denizden çıkılamaz
-export function terrain(x, z, sailing) {
-  const dx = x - ISLAND.x, dz = z - ISLAND.z, d = Math.hypot(dx, dz) || 1;
-  const stay = (radius) => ({ x: ISLAND.x + (dx / d) * radius, z: ISLAND.z + (dz / d) * radius });
+// isl: yürürken hangi adada (-1 anakara)
+export function terrain(x, z, sailing, isl = -1) {
   if (sailing) {
-    x = Math.max(SEA_START + 3, Math.min(370, x));
-    z = Math.max(-100, Math.min(100, z));
+    x = Math.max(SEA_START + 3, Math.min(440, x));
+    z = Math.max(-330, Math.min(330, z));
     for (const dock of DOCKS) {
+      if (dock.nopier) continue;
       // İskelenin içinden geçilmez
       const mid = (dock.from + dock.to) / 2, half = (dock.to - dock.from) / 2 + 2;
       if (Math.abs(x - mid) < half && Math.abs(z - dock.foot.z) < 3.5) z = dock.foot.z + (z < dock.foot.z ? -3.5 : 3.5);
     }
-    return Math.hypot(x - ISLAND.x, z - ISLAND.z) < ISLAND.r + 3 ? stay(ISLAND.r + 3) : { x, z };
+    for (const s of ISLANDS) {
+      const dx = x - s.x, dz = z - s.z, d = Math.hypot(dx, dz) || 1;
+      if (d < s.r + 3) return { x: s.x + (dx / d) * (s.r + 3), z: s.z + (dz / d) * (s.r + 3) };
+    }
+    return { x, z };
   }
-  const dock = DOCKS[x < 180 ? 0 : 1];
-  const onPier = x >= dock.from && x <= dock.to && Math.abs(z - dock.foot.z) < 2.4;
-  if (onPier) return { x, z: Math.max(dock.foot.z - 1.5, Math.min(dock.foot.z + 1.5, z)) };
-  if (x < 180) return { x: Math.min(SEA_START - 1, x), z };
-  return d > ISLAND.r - 1.5 ? stay(ISLAND.r - 1.5) : { x, z };
+  if (isl < 0) {
+    const dock = DOCKS[0];
+    const onPier = x >= dock.from && x <= dock.to && Math.abs(z - dock.foot.z) < 2.4;
+    if (onPier) return { x, z: Math.max(dock.foot.z - 1.5, Math.min(dock.foot.z + 1.5, z)) };
+    return { x: Math.min(SEA_START - 1, x), z };
+  }
+  const s = ISLANDS[isl], dx = x - s.x, dz = z - s.z, d = Math.hypot(dx, dz) || 1;
+  if (isl === 0) {
+    const dock = DOCKS[1];
+    const onPier = x >= dock.from && x <= dock.to && Math.abs(z - dock.foot.z) < 2.4;
+    if (onPier) return { x, z: Math.max(dock.foot.z - 1.5, Math.min(dock.foot.z + 1.5, z)) };
+  }
+  return d > s.r - 1.5 ? { x: s.x + (dx / d) * (s.r - 1.5), z: s.z + (dz / d) * (s.r - 1.5) } : { x, z };
 }
 
 // ---------- Ada zemini (1 birim = 10 piksel, sonra küçültülür) ----------

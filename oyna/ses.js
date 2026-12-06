@@ -85,6 +85,8 @@ export const SOUNDS = {
   ink: () => { tone(140, { to: 45, length: 0.55, type: 'sine', volume: 0.7 }); hiss({ length: 0.3, volume: 0.3, freq: 700, to: 200 }); },
   gemi: () => { tone(880, { length: 0.5, type: 'triangle', volume: 0.4 }); tone(880, { at: 0.28, length: 0.7, type: 'triangle', volume: 0.4 }); tone(120, { to: 90, length: 0.5, type: 'sawtooth', volume: 0.12 }); },
   dalga: () => hiss({ length: 0.7, volume: 0.35, freq: 400, to: 1400, type: 'lowpass' }),
+  roket: () => { hiss({ length: 1.6, volume: 0.7, freq: 200, to: 2200, type: 'lowpass' }); tone(60, { to: 220, length: 1.6, type: 'sawtooth', volume: 0.3 }); },
+  kapi: () => { tone(110, { to: 55, length: 0.7, type: 'sawtooth', volume: 0.4 }); melody([392, 523, 659, 784], 0.12, { length: 0.3, type: 'triangle', volume: 0.3 }); },
 };
 
 const lastPlayed = {};
@@ -120,6 +122,11 @@ export const TRACKS = {
     beat: 0.28, lead: 'triangle', bass: 'triangle',
     notes: [7, _, 10, 14, _, 12, 10, _, 8, _, 12, 15, _, 14, 12, _, 7, _, 10, 14, _, 17, 15, _, 14, 12, 10, _, 7, _, _, _],
     low: [-14, -7, -12, -5, -14, -7, -9, -7],
+  },
+  uzay: {
+    beat: 0.36, lead: 'sine', bass: 'triangle',
+    notes: [12, _, _, 19, _, 17, _, _, 15, _, _, 12, _, 10, _, _, 12, _, _, 19, _, 22, _, _, 20, _, 19, _, 15, _, _, _],
+    low: [-12, -12, -9, -7, -12, -12, -5, -7],
   },
   ada: {
     beat: 0.2, lead: 'square', bass: 'triangle',
